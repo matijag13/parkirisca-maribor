@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package parkirisca;
+
+// ---- podatkovni tipi ---------------------------------------------------
+
+message Koordinate {
+  double lat = 1;
+  double lon = 2;
+}
+
+message Parkirisce {
+  string id = 1;
+  string ime = 2;
+  string tip = 3;              // "ograjeno"
+  int32 stevilo_mest = 4;
+  int32 mesta_ev = 5;          // mesta s polnilnico za električna vozila
+  Koordinate lokacija = 6;
+  double cena_na_uro = 7;      // EUR
+}
+
+// ---- zahtevki in odgovori ----------------------------------------------
+
+message SeznamZahtevek {
+  string tip = 1;              // prazno = vsa parkirišča
+}
+
+message SeznamOdgovor {
+  repeated Parkirisce parkirisca = 1;
+}
+
+message ParkirisceZahtevek {
+  string id = 1;
+}
+
+message CenaZahtevek {
+  string id = 1;
+  string datum = 2;            // LLLL-MM-DD
+  string ura = 3;              // HH:MM
+  double trajanje_ur = 4;
+}
+
+message CenaOdgovor {
+  string id = 1;
+  double placljivih_ur = 2;
+  double cena_eur = 3;
+  string pojasnilo = 4;
+}
+
+message BlizuZahtevek {
+  Koordinate cilj = 1;
+  double max_razdalja_m = 2;   // 0 = brez omejitve
+}
+
+message ParkirisceRazdalja {
+  Parkirisce parkirisce = 1;
+  int32 razdalja_m = 2;
+  int32 pes_minut = 3;
+}
+
+message BlizuOdgovor {
+  repeated ParkirisceRazdalja zadetki = 1;
+}
+
+message ZasedenostZahtevek {
+  string id = 1;
+  int32 stevilo_meritev = 2;   // koliko posodobitev pošlje strežnik (1–200)
+  double interval_s = 3;       // razmik med posodobitvami (0,1–10 s)
+}
+
+message ZasedenostPosodobitev {
+  string id = 1;
+  int32 zaporedna = 2;
+  string cas = 3;              // ISO 8601
+  int32 zasedenih = 4;
+  int32 prostih = 5;
+  double delez = 6;            // 0–1
+  bool simulirano = 7;         // Marprom zasedenosti ne objavlja, zato jo simuliramo
+}
+
+// ---- storitev -----------------------------------------------------------
+
+service ParkiriscaStoritev {
+  // 1. preprost RPC: seznam parkirišč (po želji filtriran po tipu)
+  rpc SeznamParkirisc (SeznamZahtevek) returns (SeznamOdgovor) {}
+  // 2. preprost RPC: podrobnosti enega parkirišča
+  rpc PridobiParkirisce (ParkirisceZahtevek) returns (Parkirisce) {}
+  // 3. preprost RPC: cena parkiranja za izbran termin
+  rpc IzracunajCeno (CenaZahtevek) returns (CenaOdgovor) {}
+  // 4. preprost RPC: parkirišča, urejena po razdalji od cilja
+  rpc NajblizjaParkirisca (BlizuZahtevek) returns (BlizuOdgovor) {}
+  // 5. RPC s pretakanjem na strani strežnika: tok posodobitev zasedenosti
+  rpc TokZasedenosti (ZasedenostZahtevek) returns (stream ZasedenostPosodobitev) {}
+}

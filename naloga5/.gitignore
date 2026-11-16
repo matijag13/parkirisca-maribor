@@ -1,0 +1,4 @@
+__pycache__/
+parkirisca_pb2.py
+parkirisca_pb2_grpc.py
+parkirisca_pb2.pyi
