@@ -45,11 +45,15 @@ zemljevid.on("click", (e) => {
   nastaviCilj(e.latlng.lat, e.latlng.lng, "točka na zemljevidu");
 });
 
+const VIR_PARKIRISCA = { marprom: "Marprom, ograjeno", osm: "OpenStreetMap", uporabnik: "lastno parkirišče" };
+const cenaBesedilo = (p) => (p.cena_znana === 0 ? `cena ni znana (ocena ${eur(p.cena_na_uro)}/h)` : `${eur(p.cena_na_uro)}/h`);
+
 function narisiParkirisca() {
   sloji.parkirisca.clearLayers();
   for (const p of stanje.parkirisca) {
-    const html = `<b>${esc(p.ime)}</b><br>${p.vir === "marprom" ? "Marprom, ograjeno" : "lastno parkirišče"}<br>${eur(p.cena_na_uro)}/h${p.mest ? ` · ${p.mest} mest` : ""}${p.mest_ev ? ` · ${p.mest_ev} EV` : ""}${p.opomba ? `<br><i>${esc(p.opomba)}</i>` : ""}`;
-    L.marker([p.lat, p.lon], { icon: ikona(p.vir === "marprom" ? "p" : "u", "P", 26) }).bindPopup(html).addTo(sloji.parkirisca);
+    const html = `<b>${esc(p.ime)}</b><br>${p.tip === "bela cona" ? "Marprom, bela cona (ob cesti)" : VIR_PARKIRISCA[p.vir] || p.vir}<br>${cenaBesedilo(p)}${p.mest ? ` · ${p.mest} mest` : ""}${p.mest_ev ? ` · ${p.mest_ev} EV` : ""}${p.opomba ? `<br><i>${esc(p.opomba)}</i>` : ""}`;
+    const [razred, velikost, crka] = p.tip === "bela cona" ? ["z", 20, "B"] : p.vir === "marprom" ? ["p", 26, "P"] : p.vir === "osm" ? ["o", 18, "P"] : ["u", 26, "P"];
+    L.marker([p.lat, p.lon], { icon: ikona(razred, crka, velikost), zIndexOffset: p.vir === "osm" ? 0 : 500 }).bindPopup(html).addTo(sloji.parkirisca);
   }
 }
 
@@ -84,7 +88,7 @@ async function naloziParkirisca() {
   narisiParkirisca();
   $("seznam-parkirisc").replaceChildren(...stanje.parkirisca.map((p) => {
     const li = document.createElement("li");
-    li.innerHTML = `<div><div>${esc(p.ime)} <span class="znacka">${p.vir === "marprom" ? "Marprom" : "lastno"}</span></div><div class="meta">${eur(p.cena_na_uro)}/h${p.mest ? ` · ${p.mest} mest` : ""}${p.mest_ev ? ` · ${p.mest_ev} EV` : ""}${p.opomba ? " · " + esc(p.opomba) : ""}</div></div><div class="gumbi"></div>`;
+    li.innerHTML = `<div><div>${esc(p.ime)} <span class="znacka">${p.tip === "bela cona" ? "bela cona" : { marprom: "Marprom", osm: "OSM", uporabnik: "lastno" }[p.vir] || p.vir}</span></div><div class="meta">${cenaBesedilo(p)}${p.mest ? ` · ${p.mest} mest` : ""}${p.mest_ev ? ` · ${p.mest_ev} EV` : ""}${p.opomba ? " · " + esc(p.opomba) : ""}</div></div><div class="gumbi"></div>`;
     const gumbi = li.querySelector(".gumbi");
     const gumb = (besedilo, fn) => { const b = document.createElement("button"); b.className = "mali drugotni"; b.textContent = besedilo; b.onclick = varno(fn); gumbi.append(b); };
     gumb("Pokaži", () => zemljevid.setView([p.lat, p.lon], 17));
@@ -195,7 +199,7 @@ async function nacrtuj() {
     if (!r.moznosti.length) { $("moznosti").innerHTML = "<li>Nobena možnost ne ustreza; povečaj največ hoje ali dodaj lastno parkirišče.</li>"; sloji.pot.clearLayers(); return; }
     $("moznosti").replaceChildren(...r.moznosti.map((m, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<div class="glava"><span>${i + 1}. ${esc(m.parkirisce)} ${m.nacin === "MBajk" ? '<span class="znacka">+ MBajk</span>' : ""}</span><span>${eur(m.cena_eur)}</span></div><div class="meta">${m.minut} min do cilja · ${m.placljivih_ur} plačljivih ur${m.mest_ev ? ` · ${m.mest_ev} EV` : ""} · ocena ${m.ocena.toFixed(2)}</div><ul>${m.koraki.map((k) => `<li>${esc(k)}</li>`).join("")}</ul>`;
+      li.innerHTML = `<div class="glava"><span>${i + 1}. ${esc(m.parkirisce)} ${m.nacin === "MBajk" ? '<span class="znacka">+ MBajk</span>' : ""}</span><span>${m.cena_znana ? "" : "≈ "}${eur(m.cena_eur)}</span></div><div class="meta">${m.minut} min do cilja · ${m.placljivih_ur} plačljivih ur${m.mest_ev ? ` · ${m.mest_ev} EV` : ""} · ocena ${m.ocena.toFixed(2)}${m.cena_znana ? "" : " · cena ni znana, ocenjena po ceniku Marproma"}</div><ul>${m.koraki.map((k) => `<li>${esc(k)}</li>`).join("")}</ul>`;
       li.onclick = () => { document.querySelectorAll("#moznosti li").forEach((x) => x.classList.remove("izbrana")); li.classList.add("izbrana"); pokaziPot(m); };
       return li;
     }));

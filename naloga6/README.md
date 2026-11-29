@@ -2,16 +2,19 @@
 
 Spletna aplikacija z zaledjem (Python, FastAPI), podatkovno bazo (SQLite) in interaktivnim vmesnikom (zemljevid
 Leaflet, Chart.js). Za izbran cilj in termin predlaga, kje parkirati, tudi z možnostjo »parkiraj dlje in nadaljuj z
-MBajkom«. Podatke pridobiva iz štirih zunanjih virov, vsakega z drugo tehnologijo.
+MBajkom«. Podatke pridobiva iz petih zunanjih virov s štirimi različnimi tehnologijami.
 
 ## Zunanji viri
 
 | Vir | Tehnologija | Kaj | Osvežitev |
 |---|---|---|---|
-| [Marprom](https://www.marprom.si/ograjena-parkirisca/) | **spletno strganje** (BeautifulSoup, razčlenjevalnik iz Naloge 2) | ograjena parkirišča, cene, cene območnih kod, čas plačljivosti | 1× na dan |
+| [Marprom](https://www.marprom.si/ograjena-parkirisca/) | **spletno strganje** (BeautifulSoup, razčlenjevalnik iz Naloge 2) | ograjena parkirišča, cene, ulice bele cone po območnih kodah (lokacija ulice prek Nominatim, shranjena v bazi), parkirišča pod Pohorjem, čas plačljivosti | 1× na dan |
 | [SURS, SiStat](https://pxweb.stat.si) (OPSI) | **PC-Axis** (lasten razčlenjevalnik iz Naloge 3) | motorizacija, izbira prevoza v MO Maribor, kraj parkiranja vozačev | 1× na teden |
 | [Open-Meteo](https://open-meteo.com) | **REST** (JSON) | vremenska napoved po urah | 30 min |
+| [OpenStreetMap, Overpass API](https://overpass-api.de) | **REST** (Overpass QL) | ostala javna parkirišča v MO Maribor (oznaka P+R, kjer je v OSM vpisana) | 1× na teden |
 | [MBajk, GBFS](https://api.cyclocity.fr/contracts/maribor/gbfs/v2/gbfs.json) (JCDecaux) | **gRPC**: lastna storitev `mbajk_streznik.py` bere javni vir GBFS, aplikacija pa jo kliče prek gRPC | postaje, prosta kolesa in stojala | 2 min |
+
+Parkirišča iz OpenStreetMap, ki ležijo na mestu parkirišč Marproma, se izpustijo (podatki Marproma so natančnejši). Cena je znana le, če je parkirišče v OSM označeno kot brezplačno; sicer načrt uporabi ceno ograjenih parkirišč Marproma kot oceno in to označi (»≈«).
 
 Dodatno: iskanje naslova z Nominatim (OpenStreetMap, REST) in zemljevid OpenStreetMap.
 
@@ -59,7 +62,7 @@ iz `proto/mbajk.proto`.
 | `marprom_parser.py`, `pcaxis.py` | razčlenjevalnika iz Naloge 2 in 3 |
 | `static/` | vmesnik (Leaflet in Chart.js sta shranjena lokalno) |
 
-Tabele v bazi: `vir`, `parkirisce`, `cena_cone`, `nastavitev`, `mbajk_postaja`, `mbajk_zgodovina`, `vreme`, `surs`, `cilj`.
+Tabele v bazi (stolpec `parkirisce.cena_znana` se v starejši bazi doda sam): `vir`, `parkirisce`, `cena_cone`, `nastavitev`, `mbajk_postaja`, `mbajk_zgodovina`, `vreme`, `surs`, `cilj`.
 
 ## Testi
 
@@ -73,6 +76,7 @@ storitev na prostih vratih. Preverijo vse štiri vire, osveževanje in napake, n
 ## Omejitve
 
 - Zasedenosti parkirišč Marprom ne objavlja; aplikacija je ne prikazuje.
-- Koordinate ograjenih parkirišč so iz OpenStreetMap (približne). Ulic posameznih območnih kod bele cone Marprom
-  ne objavlja, zato bela cona ni na zemljevidu, cene kod pa so v bazi.
+- Koordinate parkirišč so iz OpenStreetMap (približne); pri beli coni je točka sredina ulice, ne posamezno parkirno mesto.
+  Sobotna plačljivost bele cone velja po Marpromu le v nekaterih občinskih conah, ki se ne ujemajo z območnimi kodami;
+  aplikacija jo upošteva za vse kode (razen 316).
 - Čas hoje in vožnje je ocenjen iz zračne razdalje (×1,3), praznikov aplikacija ne pozna.

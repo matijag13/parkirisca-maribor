@@ -126,7 +126,7 @@ def ustvari_app(baza: Baza, osvezevalnik: Osvezevalnik, geokodiraj=None) -> Fast
         if not obstojece:
             raise HTTPException(404, "parkirišče ne obstaja")
         if obstojece[0]["vir"] != "uporabnik":
-            raise HTTPException(403, "podatke Marproma osvežuje vir; uredi lahko samo opombo")
+            raise HTTPException(403, "podatke iz zunanjega vira osvežuje vir; uredi lahko samo opombo")
         baza.izvedi("UPDATE parkirisce SET ime=?, lat=?, lon=?, mest=?, mest_ev=?, cena_na_uro=?, opomba=?, posodobljeno=? WHERE id=?",
                     (p.ime, p.lat, p.lon, p.mest, p.mest_ev, p.cena_na_uro, p.opomba, zdaj(), id))
         return baza.vrstice("SELECT * FROM parkirisce WHERE id=?", (id,))[0]
@@ -143,7 +143,7 @@ def ustvari_app(baza: Baza, osvezevalnik: Osvezevalnik, geokodiraj=None) -> Fast
         if not obstojece:
             raise HTTPException(404, "parkirišče ne obstaja")
         if obstojece[0]["vir"] != "uporabnik":
-            raise HTTPException(403, "parkirišč Marproma ni mogoče brisati")
+            raise HTTPException(403, "parkirišč iz zunanjih virov ni mogoče brisati")
         baza.izvedi("DELETE FROM parkirisce WHERE id=?", (id,))
 
     @app.get("/api/cene-con")
@@ -230,6 +230,7 @@ def privzeti_osvezevalnik(baza: Baza, mbajk_naslov: str) -> Osvezevalnik:
     o.dodaj("marprom", "spletno strganje", "Cenik in ograjena parkirišča (marprom.si)", 24 * 3600, lambda: viri.osvezi_marprom(baza))
     o.dodaj("surs", "PC-Axis", "Motorizacija, izbira prevoza, kraj parkiranja (SURS, SiStat)", 7 * 24 * 3600, lambda: viri.osvezi_surs(baza))
     o.dodaj("vreme", "REST", "Vremenska napoved po urah (Open-Meteo)", 30 * 60, lambda: viri.osvezi_vreme(baza))
+    o.dodaj("osm", "REST (Overpass)", "Ostala parkirišča iz OpenStreetMap", 7 * 24 * 3600, lambda: viri.osvezi_osm(baza))
     o.dodaj("mbajk", "gRPC", "Postaje in prosta kolesa MBajk (lastna gRPC storitev nad GBFS)", 2 * 60, lambda: viri.osvezi_mbajk(baza, stub))
     return o
 

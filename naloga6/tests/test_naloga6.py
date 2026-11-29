@@ -21,7 +21,24 @@ GLAVNI_TRG = (46.557554, 15.645287)
 
 
 def html(kljuc):
-    return (FIX / viri.marprom_parser.STRANI[kljuc]["datoteka"]).read_text(encoding="utf-8")
+    strani = {**viri.marprom_parser.STRANI, **viri.marprom_cone.STRANI_CONE}
+    return (FIX / strani[kljuc]["datoteka"]).read_text(encoding="utf-8")
+
+
+ULICE = {"Orožnova": (46.5585, 15.6430), "Slomškov trg": (46.5590, 15.6440), "Aškerčeva": (46.5600, 15.6470),
+         "Gregorčičeva": (46.5610, 15.6420), "Ulica talcev": (46.5568, 15.6513), "Meljska": (46.5620, 15.6600),
+         "Plinarniška": (46.5630, 15.6580), "Betnavska": (46.5509, 15.6408), "Cesta zmage": (46.5473, 15.6376),
+         "Koresova": (46.5498, 15.6372), "Osojnikova": (46.5518, 15.6644)}
+GEO_KLICI = []
+
+
+def geo(naslov):
+    GEO_KLICI.append(naslov)
+    return ULICE.get(naslov.replace(", Maribor", ""))
+
+
+def osvezi_marprom(baza):
+    return viri.osvezi_marprom(baza, html, geo)
 
 
 def px(koda):
@@ -66,7 +83,7 @@ class Osnova(unittest.TestCase):
         self.tmp.cleanup()
 
     def napolni(self):
-        viri.osvezi_marprom(self.baza, html)
+        osvezi_marprom(self.baza)
         viri.osvezi_surs(self.baza, px)
         viri.osvezi_vreme(self.baza, lambda: VREME)
         viri.osvezi_mbajk(self.baza, self.stub)
@@ -74,17 +91,38 @@ class Osnova(unittest.TestCase):
 
 class TestViri(Osnova):
     def test_marprom_strganje(self):
-        n = viri.osvezi_marprom(self.baza, html)
-        self.assertEqual(n, 3 + 8)
-        p = self.baza.vrstice("SELECT * FROM parkirisce ORDER BY id")
+        n = osvezi_marprom(self.baza)
+        self.assertEqual(n, 3 + 11 + 2)        # ograjena + ulice bele cone (brez »Koroška kampus« in kode 315) + Pohorje
+        p = self.baza.vrstice("SELECT * FROM parkirisce WHERE id LIKE 'm%' ORDER BY id")
         self.assertEqual([(x["ime"], x["mest"], x["cena_na_uro"]) for x in p],
                          [("Rakušev trg", 86, 1.6), ("Mlinska ulica", 53, 1.6), ("Sodna ulica/Ulica talcev", 121, 1.6)])
         self.assertEqual(self.baza.nastavitev("placljivost")["delavnik"], {"od": 6, "do": 22})
 
+    def test_bela_cona(self):
+        import json
+        osvezi_marprom(self.baza)
+        k = {x["ime"]: x for x in self.baza.vrstice("SELECT * FROM parkirisce WHERE tip='bela cona'")}
+        self.assertEqual(k["Koresova (bela cona 313)"]["cena_na_uro"], 0.6)
+        self.assertEqual(k["Orožnova (bela cona 311)"]["cena_na_uro"], 1.8)
+        self.assertIn("le del ulice", k["Gregorčičeva (bela cona 312)"]["opomba"])
+        self.assertFalse([x for x in k if "315" in x])                  # koda 315 je samo za avtodome
+        self.assertEqual(json.loads(k["Koresova (bela cona 313)"]["placljivost"])["delavnik"], {"od": 8, "do": 20})
+        self.assertEqual(json.loads(k["Osojnikova (bela cona 316)"]["placljivost"]), {"delavnik": {"od": 6, "do": 18}})
+
+    def test_pohorje_in_geokodiranje_v_predpomnilniku(self):
+        GEO_KLICI.clear()
+        osvezi_marprom(self.baza)
+        prvic = len(GEO_KLICI)
+        p = {x["ime"]: x for x in self.baza.vrstice("SELECT * FROM parkirisce WHERE id LIKE 'h%'")}
+        self.assertEqual((p["Vzpenjača 1 (pod Pohorjem)"]["mest"], p["Vzpenjača 1 (pod Pohorjem)"]["cena_na_uro"]), (270, 1.0))
+        self.assertNotIn("Snežni stadion (pod Pohorjem)", p)            # lokacija ni znana: ne ugibamo
+        osvezi_marprom(self.baza)
+        self.assertEqual(len(GEO_KLICI), prvic)                         # drugič vse iz baze, brez zahtevkov
+
     def test_marprom_ne_brise_lastnih_parkirisc(self):
         self.baza.izvedi("INSERT INTO parkirisce (id, ime, tip, lat, lon, vir) VALUES ('u1','Moje','lastno',46.55,15.64,'uporabnik')")
-        viri.osvezi_marprom(self.baza, html)
-        self.assertEqual(len(self.baza.vrstice("SELECT * FROM parkirisce")), 4)
+        osvezi_marprom(self.baza)
+        self.assertEqual(len(self.baza.vrstice("SELECT * FROM parkirisce WHERE vir='uporabnik'")), 1)
 
     def test_surs_pcaxis(self):
         viri.osvezi_surs(self.baza, px)
@@ -106,6 +144,53 @@ class TestViri(Osnova):
         stub = pb_grpc.MBajkStoritevStub(grpc.insecure_channel("localhost:1"))
         with self.assertRaisesRegex(RuntimeError, "ni zagnana"):
             viri.osvezi_mbajk(self.baza, stub)
+
+
+OVERPASS = {"elements": [
+    {"type": "node", "id": 1, "lat": 46.5520, "lon": 15.6500, "tags": {"amenity": "parking", "name": "Europark", "access": "customers", "fee": "no", "capacity": "1200"}},
+    {"type": "way", "id": 2, "center": {"lat": 46.5490, "lon": 15.6400}, "tags": {"amenity": "parking", "capacity": "40", "parking": "surface"}},
+    {"type": "way", "id": 3, "center": {"lat": 46.5600, "lon": 15.6300}, "tags": {"amenity": "parking", "name": "Zasebno", "access": "private"}},
+    {"type": "way", "id": 4, "center": {"lat": 46.5610, "lon": 15.6310}, "tags": {"amenity": "parking", "capacity": "4"}},
+    {"type": "way", "id": 5, "center": {"lat": 46.5615, "lon": 15.6512}, "tags": {"amenity": "parking", "name": "Rakušev trg (OSM)"}},
+    {"type": "way", "id": 7, "center": {"lat": 46.5497, "lon": 15.6340}, "tags": {"amenity": "parking", "parking": "surface", "park_ride": "yes"}},
+    {"type": "node", "id": 6, "lat": 46.5530, "lon": 15.6450, "tags": {"amenity": "parking", "name": "Garaža", "fee": "yes", "parking": "multi-storey", "capacity": "abc"}},
+]}
+
+
+class TestOsm(Osnova):
+    def test_filtriranje_in_cene(self):
+        osvezi_marprom(self.baza)
+        self.assertEqual(viri.osvezi_osm(self.baza, lambda: OVERPASS), 4)
+        p = {x["id"]: x for x in self.baza.vrstice("SELECT * FROM parkirisce WHERE vir='osm'")}
+        self.assertEqual(set(p), {"on1", "ow2", "on6", "ow7"})
+        self.assertEqual(p["ow7"]["ime"], "P+R Parkirišče (na prostem)")   # neimenovano brez števila mest je vključeno            # brez zasebnega, majhnega neimenovanega in podvojenega Marproma
+        self.assertEqual((p["on1"]["cena_na_uro"], p["on1"]["cena_znana"]), (0.0, 1))
+        self.assertIn("samo za stranke", p["on1"]["opomba"])
+        self.assertEqual((p["on6"]["cena_na_uro"], p["on6"]["cena_znana"], p["on6"]["mest"]), (1.6, 0, None))
+        self.assertEqual(p["ow2"]["ime"], "Parkirišče (na prostem, 40 mest)")
+        self.assertEqual(len(self.baza.vrstice("SELECT * FROM parkirisce WHERE vir='marprom'")), 16)   # Marprom ostane
+
+    def test_podvojitev_tudi_brez_marproma_v_bazi(self):
+        viri.osvezi_osm(self.baza, lambda: OVERPASS)
+        self.assertFalse(self.baza.vrstice("SELECT * FROM parkirisce WHERE id='ow5'"))
+
+    def test_migracija_stare_baze(self):
+        import sqlite3
+        pot = Path(self.tmp.name) / "stara.db"
+        c = sqlite3.connect(pot)
+        c.execute("CREATE TABLE parkirisce (id TEXT PRIMARY KEY, ime TEXT NOT NULL, tip TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, "
+                  "mest INTEGER, mest_ev INTEGER DEFAULT 0, cena_na_uro REAL NOT NULL DEFAULT 0, vir TEXT NOT NULL, opomba TEXT DEFAULT '', posodobljeno TEXT)")
+        c.commit(); c.close()
+        b = Baza(pot)
+        viri.osvezi_osm(b, lambda: OVERPASS)
+        self.assertEqual(len(b.vrstice("SELECT * FROM parkirisce")), 4)
+
+    def test_nacrt_oznaci_neznano_ceno(self):
+        viri.osvezi_osm(self.baza, lambda: OVERPASS)
+        m = nacrt.nacrtuj(GLAVNI_TRG, datetime(2026, 11, 30, 10), 2, self.baza.vrstice("SELECT * FROM parkirisce"), [], {"delavnik": {"od": 6, "do": 22}}, max_hoje_min=30)
+        po_id = {x["parkirisce_id"]: x for x in m}
+        self.assertFalse(po_id["on6"]["cena_znana"])
+        self.assertTrue(po_id["on1"]["cena_znana"])
 
 
 class TestGrpc(Osnova):
@@ -199,6 +284,12 @@ class TestNacrt(unittest.TestCase):
     PL = {"delavnik": {"od": 6, "do": 22}, "sobota": {"od": 8, "do": 13}}
     PON = datetime(2026, 11, 30, 10, 0)
 
+    def test_nedelja_na_pohorju_placljiva(self):
+        park = [dict(self.PARK[0], placljivost='{"delavnik": {"od": 0, "do": 24}, "sobota": {"od": 0, "do": 24}, "nedelja": {"od": 0, "do": 24}}')]
+        m = nacrt.nacrtuj(GLAVNI_TRG, datetime(2026, 11, 29, 10), 2, park, [], self.PL)
+        self.assertEqual(m[0]["cena_eur"], 3.2)
+        self.assertEqual(nacrt.nacrtuj(GLAVNI_TRG, datetime(2026, 11, 29, 10), 2, self.PARK[:1], [], self.PL)[0]["cena_eur"], 0)
+
     def test_placljive_ure(self):
         self.assertEqual(nacrt.placljive_ure(datetime(2026, 11, 28, 11), 4, self.PL), 2)   # sobota do 13h
         self.assertEqual(nacrt.placljive_ure(self.PON, 3, None), 3)
@@ -254,8 +345,8 @@ class TestApi(Osnova):
 
     def test_filtri_in_iskanje(self):
         self.assertEqual([p["ime"] for p in self.c.get("/api/parkirisca", params={"samo_ev": True}).json()], ["Mlinska ulica"])
-        self.assertEqual(len(self.c.get("/api/parkirisca", params={"q": "trg"}).json()), 1)
-        self.assertEqual(len(self.c.get("/api/parkirisca", params={"max_cena": 1}).json()), 0)
+        self.assertEqual(len(self.c.get("/api/parkirisca", params={"q": "Koresova"}).json()), 1)
+        self.assertEqual({p["cena_na_uro"] for p in self.c.get("/api/parkirisca", params={"max_cena": 1}).json()}, {0.6, 1.0})
         self.assertEqual(len(self.c.get("/api/mbajk", params={"min_koles": 1}).json()), 2)
 
     def test_crud_ciljev(self):

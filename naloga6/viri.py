@@ -6,6 +6,7 @@
 | surs     | PC-Axis (SiStat)            | motorizacija, izbira prevoza, kraj parkiranja |
 | vreme    | REST (Open-Meteo)           | napoved po urah za 2 dni                     |
 | mbajk    | gRPC (lastna storitev nad GBFS) | postaje in prosta kolesa                 |
+| osm      | REST (Overpass API)         | ostala parkirišča iz OpenStreetMap           |
 """
 
 import time
@@ -16,6 +17,9 @@ from typing import Callable, Optional
 import grpc
 import requests
 
+import json
+
+import marprom_cone
 import marprom_parser
 import pcaxis
 from baza import Baza, zdaj
@@ -32,34 +36,89 @@ LOKACIJE = {
 }
 
 
+# Parkirišča pod Pohorjem (OpenStreetMap; približno)
+LOKACIJE_POHORJE = {
+    "Vzpenjača 1": (46.5334697, 15.6000971),
+    "Vzpenjača 2": (46.5339611, 15.6002004),
+}
+
+
 # ---- 1. Marprom: spletno strganje --------------------------------------------
 
 def _html_splet(kljuc: str) -> str:
-    html, _ = marprom_parser.prenesi(marprom_parser.STRANI[kljuc]["url"], MAPA / ".cache", 1, True)
+    strani = {**marprom_parser.STRANI, **marprom_cone.STRANI_CONE}
+    html, _ = marprom_parser.prenesi(strani[kljuc]["url"], MAPA / ".cache", 1, True)
+    time.sleep(marprom_parser.PREMOR_MED_ZAHTEVAMI_S)     # vljudno do strežnika
     return html
 
 
+def _nominatim(naslov: str) -> Optional[tuple]:
+    time.sleep(1.1)                                         # pravilo Nominatim: največ 1 zahteva na sekundo
+    r = requests.get("https://nominatim.openstreetmap.org/search", headers={"User-Agent": UA}, timeout=20, params={
+        "q": naslov, "format": "jsonv2", "limit": 1, "countrycodes": "si", "viewbox": "15.50,46.62,15.75,46.50", "bounded": 1})
+    r.raise_for_status()
+    z = r.json()
+    return (float(z[0]["lat"]), float(z[0]["lon"])) if z else None
+
+
+def geokodiraj(baza: Baza, naslov: str, splet: Callable[[str], Optional[tuple]] = _nominatim) -> Optional[tuple]:
+    """Naslov -> (lat, lon); rezultat (tudi neuspeh) se shrani v bazo, da ulice ne iščemo ob vsaki osvežitvi znova."""
+    r = baza.vrstice("SELECT lat, lon, najdeno FROM geokodirano WHERE naslov=?", (naslov,))
+    if r:
+        return (r[0]["lat"], r[0]["lon"]) if r[0]["najdeno"] else None
+    tocka = splet(naslov)
+    baza.izvedi("INSERT OR REPLACE INTO geokodirano VALUES (?,?,?,?,?)",
+                (naslov, tocka[0] if tocka else None, tocka[1] if tocka else None, int(tocka is not None), zdaj()))
+    return tocka
+
+
 def osvezi_marprom(baza: Baza, beri_html: Callable[[str], str] = _html_splet,
-                   geokodiraj: Optional[Callable[[str], Optional[tuple]]] = None) -> int:
+                   geokodiraj_splet: Callable[[str], Optional[tuple]] = _nominatim) -> int:
     cenik = marprom_parser.razcleni_cenik(beri_html("cenik"))
-    time.sleep(0 if beri_html is not _html_splet else marprom_parser.PREMOR_MED_ZAHTEVAMI_S)
     ograjena = marprom_parser.razcleni_ograjena(beri_html("ograjena"))
     p = marprom_parser.sestavi(cenik, ograjena, zdaj())
     og = p["ograjenaParkirisca"]
     vrstice = []
     for i, park in enumerate(og["parkirisca"], start=1):
-        lok = LOKACIJE.get(park["ime"]) or (geokodiraj(park["ime"]) if geokodiraj else None)
+        lok = LOKACIJE.get(park["ime"]) or geokodiraj(baza, f"{park['ime']}, Maribor", geokodiraj_splet)
         if lok is None:
             continue                         # novo parkirišče brez znane lokacije: ne ugibamo
         vrstice.append((f"m{i}", park["ime"], "ograjeno", lok[0], lok[1], park["steviloMest"], park["steviloMestEl"] or 0,
-                        og["cenaNaUro"], "marprom", zdaj()))
-    baza.zamenjaj("parkirisce", ["id", "ime", "tip", "lat", "lon", "mest", "mest_ev", "cena_na_uro", "vir", "posodobljeno"],
+                        og["cenaNaUro"], "marprom", "", None, zdaj()))
+
+    # bela cona: ulice po območnih kodah; lokacija je sredina ulice (Nominatim), cena po kodi iz cenika
+    cene_kod = {o["koda"]: o for o in p["belaCona"]["urnaCena"]}
+    bela = marprom_cone.razcleni_belo_cono(beri_html("bela_cona"))
+    for cona in bela["cone"]:
+        cone_cena = cene_kod.get(cona["koda"])
+        if cone_cena is None or cone_cena["avtodomi"]:
+            continue                         # koda 315 je samo za avtodome
+        placljivost = bela["pobrezje"] if cona["koda"] == "316" and bela["pobrezje"] else bela["placljivost"]
+        for j, ulica in enumerate(cona["ulice"], start=1):
+            lok = geokodiraj(baza, f"{ulica['ime']}, Maribor", geokodiraj_splet)
+            if lok is None:
+                continue
+            opomba = f"bela cona, območna koda {cona['koda']} ({cona['ime']}); lokacija je sredina ulice" + (", plačljiv le del ulice" if ulica["del"] else "")
+            vrstice.append((f"c{cona['koda']}-{j}", f"{ulica['ime']} (bela cona {cona['koda']})", "bela cona", lok[0], lok[1], None, 0,
+                            cone_cena["cenaNaUro"], "marprom", opomba, json.dumps(placljivost), zdaj()))
+
+    # parkirišča pod Pohorjem: plačljivo vse dni, 24 ur
+    pohorje = marprom_cone.razcleni_pohorje(beri_html("pohorje"))
+    for j, park in enumerate(pohorje["parkirisca"], start=1):
+        lok = LOKACIJE_POHORJE.get(park["ime"]) or geokodiraj(baza, f"{park['ime']}, Maribor", geokodiraj_splet)
+        if lok is None:
+            continue
+        vrstice.append((f"h{j}", f"{park['ime']} (pod Pohorjem)", "ograjeno", lok[0], lok[1], park["mest"], 0, pohorje["cena_na_uro"],
+                        "marprom", "pri spodnji postaji Pohorske vzpenjače; plačljivo vse dni 24 ur", json.dumps(pohorje["placljivost"]), zdaj()))
+
+    baza.zamenjaj("parkirisce", ["id", "ime", "tip", "lat", "lon", "mest", "mest_ev", "cena_na_uro", "vir", "opomba", "placljivost", "posodobljeno"],
                   vrstice, "vir = 'marprom'")
     baza.zamenjaj("cena_cone", ["koda", "cena_na_uro", "avtodomi", "max_na_dan"],
                   [(o["koda"], o["cenaNaUro"], int(o["avtodomi"]), o["maxNaDan"]) for o in p["belaCona"]["urnaCena"]])
     baza.nastavi("placljivost", og["placljivost"])
+    baza.nastavi("cena_ograjena", og["cenaNaUro"])
     baza.nastavi("cenik_velja_od", p["meta"]["veljaOd"])
-    return len(vrstice) + len(p["belaCona"]["urnaCena"])
+    return len(vrstice)
 
 
 # ---- 2. SURS: PC-Axis ---------------------------------------------------------------
@@ -115,7 +174,80 @@ def osvezi_vreme(baza: Baza, beri: Callable[[], dict] = _vreme_splet) -> int:
     return len(vrstice)
 
 
-# ---- 4. MBajk: gRPC ------------------------------------------------------------------
+# ---- 4. OpenStreetMap: REST (Overpass API) ---------------------------------------------
+
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
+OVERPASS_POIZVEDBA = """[out:json][timeout:90];
+area["name"="Maribor"]["boundary"="administrative"]["admin_level"="8"]->.a;
+nwr["amenity"="parking"](area.a);
+out center tags;"""
+TIP_OSM = {"surface": "na prostem", "multi-storey": "garažna hiša", "underground": "podzemna garaža", "street_side": "ob cesti",
+           "lane": "ob cesti", "rooftop": "na strehi"}
+
+
+def _overpass_splet() -> dict:
+    """Poskusi glavni strežnik Overpass, ob napaki še rezervnega."""
+    napaka: Optional[Exception] = None
+    for url in OVERPASS:
+        try:
+            r = requests.post(url, data={"data": OVERPASS_POIZVEDBA}, headers={"User-Agent": UA}, timeout=120)
+            r.raise_for_status()
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            napaka = e
+    raise RuntimeError(f"Overpass ni dosegljiv: {napaka}")
+
+
+def osvezi_osm(baza: Baza, beri: Callable[[], dict] = _overpass_splet) -> int:
+    """Parkirišča iz OpenStreetMap: vsa javna (ne zasebna); neimenovana z manj kot 5 mesti izpustimo.
+
+    Parkirišč, ki so manj kot 80 m od parkirišča Marproma, ne dodamo (isto parkirišče, Marprom ima boljše podatke).
+    Cena: fee=no -> 0 €; sicer cena ni znana in za načrt uporabimo ceno ograjenih parkirišč Marproma kot oceno.
+    """
+    ocena_cene = baza.nastavitev("cena_ograjena", 1.6)
+    marprom = list(LOKACIJE.values()) + [(p["lat"], p["lon"]) for p in baza.vrstice("SELECT lat, lon FROM parkirisce WHERE vir='marprom'")]
+    vrstice = []
+    for e in beri().get("elements", []):
+        t = e.get("tags", {})
+        lat, lon = (e.get("lat"), e.get("lon")) if "lat" in e else (e.get("center", {}).get("lat"), e.get("center", {}).get("lon"))
+        if lat is None or t.get("access") in ("private", "no", "permit", "delivery"):
+            continue
+        try:
+            mest = int(t.get("capacity", "")) if t.get("capacity") else None
+        except ValueError:
+            mest = None
+        if not t.get("name") and mest is not None and mest < 5:
+            continue
+        if any(_razdalja((lat, lon), m) < 80 for m in marprom):
+            continue
+        brezplacno = t.get("fee") == "no"
+        vrsta = TIP_OSM.get(t.get("parking", ""), "parkirišče")
+        pr = t.get("park_ride", "no") != "no"
+        ime = t.get("name") or (f"Parkirišče ({vrsta}, {mest} mest)" if mest else f"Parkirišče ({vrsta})")
+        if pr and "P+R" not in ime and "P&R" not in ime:
+            ime = f"P+R {ime}"
+        opomba = ", ".join(x for x in [vrsta, "samo za stranke" if t.get("access") == "customers" else "",
+                                       "brezplačno" if brezplacno else ("plačljivo" if t.get("fee") == "yes" else ""),
+                                       t.get("operator", "")] if x)
+        try:
+            ev = int(t.get("capacity:charging", 0) or 0)
+        except ValueError:
+            ev = 0
+        vrstice.append((f"o{e['type'][0]}{e['id']}", ime, "osm", lat, lon, mest, ev, 0.0 if brezplacno else ocena_cene,
+                        int(brezplacno), "osm", opomba, zdaj()))
+    baza.zamenjaj("parkirisce", ["id", "ime", "tip", "lat", "lon", "mest", "mest_ev", "cena_na_uro", "cena_znana", "vir", "opomba", "posodobljeno"],
+                  vrstice, "vir = 'osm'")
+    return len(vrstice)
+
+
+def _razdalja(a, b) -> float:
+    import math
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(b[1] - a[1]) / 2) ** 2
+    return 2 * 6371000 * math.asin(math.sqrt(h))
+
+
+# ---- 5. MBajk: gRPC ------------------------------------------------------------------
 
 def osvezi_mbajk(baza: Baza, stub) -> int:
     from stubs import pb

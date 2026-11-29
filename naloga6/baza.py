@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS vir (
 CREATE TABLE IF NOT EXISTS parkirisce (
     id TEXT PRIMARY KEY, ime TEXT NOT NULL, tip TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL,
     mest INTEGER, mest_ev INTEGER DEFAULT 0, cena_na_uro REAL NOT NULL DEFAULT 0,
-    vir TEXT NOT NULL, opomba TEXT DEFAULT '', posodobljeno TEXT
+    vir TEXT NOT NULL, opomba TEXT DEFAULT '', posodobljeno TEXT, cena_znana INTEGER DEFAULT 1, placljivost TEXT
 );
 CREATE TABLE IF NOT EXISTS cena_cone (koda TEXT PRIMARY KEY, cena_na_uro REAL, avtodomi INTEGER, max_na_dan REAL);
 CREATE TABLE IF NOT EXISTS nastavitev (kljuc TEXT PRIMARY KEY, vrednost TEXT);
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS mbajk_postaja (
 CREATE TABLE IF NOT EXISTS mbajk_zgodovina (cas TEXT, postaja_id TEXT, kolesa INTEGER, PRIMARY KEY (cas, postaja_id));
 CREATE TABLE IF NOT EXISTS vreme (cas TEXT PRIMARY KEY, temperatura REAL, verjetnost_padavin INTEGER, padavine REAL, koda INTEGER);
 CREATE TABLE IF NOT EXISTS surs (tabela TEXT, kazalnik TEXT, obmocje TEXT, leto TEXT, vrednost REAL, PRIMARY KEY (tabela, kazalnik, obmocje, leto));
+CREATE TABLE IF NOT EXISTS geokodirano (naslov TEXT PRIMARY KEY, lat REAL, lon REAL, najdeno INTEGER, cas TEXT);
 CREATE TABLE IF NOT EXISTS cilj (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ime TEXT NOT NULL, naslov TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
     opomba TEXT DEFAULT '', ustvarjen TEXT
@@ -44,6 +45,12 @@ class Baza:
         self._kljuc = threading.Lock()      # pisanje iz niti za osveževanje in iz zahtevkov
         with self.povezava() as c:
             c.executescript(SHEMA)
+            # baze, ustvarjene pred dodajanjem vira OSM, nimajo stolpca cena_znana
+            stolpci = {r["name"] for r in c.execute("PRAGMA table_info(parkirisce)")}
+            if "cena_znana" not in stolpci:
+                c.execute("ALTER TABLE parkirisce ADD COLUMN cena_znana INTEGER DEFAULT 1")
+            if "placljivost" not in stolpci:      # čas plačljivosti posameznega parkirišča (JSON); prazno = splošni
+                c.execute("ALTER TABLE parkirisce ADD COLUMN placljivost TEXT")
 
     @contextmanager
     def povezava(self):

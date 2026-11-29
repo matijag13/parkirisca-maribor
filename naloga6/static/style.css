@@ -49,5 +49,7 @@ table { width:100%; border-collapse:collapse; font-size:.78rem; } th, td { text-
 .ok { color:var(--ok); } .napaka-b { color:var(--slabo); }
 .ikona { border-radius:50%; color:#fff; font-weight:700; font-size:11px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.4); }
 .ikona.p { background:#2f6f9f; border-radius:6px; } .ikona.u { background:#2f855a; border-radius:6px; } .ikona.b { background:#8a5cc2; } .ikona.b0 { background:#9aa5b3; }
+.ikona.z { background:#fff; color:#2f6f9f; border-color:#2f6f9f; font-size:10px; }
+.ikona.o { background:#64748b; border-radius:5px; font-size:9px; }
 .ikona.c { background:#c2410c; }
 .leaflet-container { font:inherit; }

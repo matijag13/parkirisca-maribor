@@ -1,5 +1,6 @@
 """Načrtovanje: kje parkirati za izbran cilj in termin, tudi z možnostjo »parkiraj dlje in nadaljuj z MBajkom«."""
 
+import json
 import math
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -28,7 +29,7 @@ def placljive_ure(zacetek: datetime, trajanje_ur: float, placljivost: Optional[d
     konec = zacetek + timedelta(hours=trajanje_ur)
     skupaj, dan = 0.0, zacetek.date()
     while dan <= konec.date():
-        okno = placljivost.get("delavnik") if dan.weekday() < 5 else (placljivost.get("sobota") if dan.weekday() == 5 else None)
+        okno = placljivost.get("delavnik") if dan.weekday() < 5 else placljivost.get("sobota" if dan.weekday() == 5 else "nedelja")
         if okno:
             polnoc = datetime.combine(dan, datetime.min.time())
             od, do = polnoc + timedelta(hours=okno["od"]), polnoc + timedelta(hours=okno["do"])
@@ -51,13 +52,15 @@ def nacrtuj(cilj: Tuple[float, float], zacetek: datetime, trajanje_ur: float, pa
     peš do najbližje postaje s kolesi, vožnja do postaje s prostim mestom ob cilju, peš do cilja.
     Ob dežju dobi kolo kazen (dvojna vrednost časa vožnje).
     """
-    ure = placljive_ure(zacetek, trajanje_ur, placljivost)
     moznosti = []
     for p in parkirisca:
+        # parkirišče ima lahko svoj čas plačljivosti (bela cona 8–20, Pohorje 24 ur); sicer velja splošni
+        ure = placljive_ure(zacetek, trajanje_ur, json.loads(p["placljivost"]) if p.get("placljivost") else placljivost)
         cena = round(ure * (p["cena_na_uro"] or 0), 2)
         bonus = 1.0 if elektricni and p.get("mest_ev") else 0.0
         osnova = {"parkirisce_id": p["id"], "parkirisce": p["ime"], "tip": p["tip"], "vir": p["vir"], "lat": p["lat"], "lon": p["lon"],
-                  "cena_eur": cena, "placljivih_ur": ure, "mest_ev": p.get("mest_ev") or 0}
+                  "cena_eur": cena, "placljivih_ur": ure, "mest_ev": p.get("mest_ev") or 0,
+                  "cena_znana": bool(p.get("cena_znana", 1))}
         d = razdalja_m((p["lat"], p["lon"]), cilj)
         hoja = minut(d, HOJA_M_MIN)
         if hoja <= max_hoje_min:
