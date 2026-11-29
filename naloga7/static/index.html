@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parkiranje Maribor (poimenovane cevi)</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Kje parkirati v Mariboru</h1>
+      <p class="uvod">Izračun opravi ločen strežniški proces; aplikacija z njim komunicira prek poimenovane cevi.</p>
+    </div>
+    <div id="stanje" class="stanje"><span class="pika"></span><span id="stanje-besedilo">preverjam ...</span></div>
+  </header>
+
+  <form id="obrazec" class="plosca">
+    <label>Cilj
+      <select id="cilj">
+        <option value="46.557554,15.645287">Glavni trg</option>
+        <option value="46.559228,15.638138">FERI</option>
+        <option value="moja">Moja lokacija</option>
+      </select>
+    </label>
+    <label>Datum <input id="datum" type="date" required></label>
+    <label>Ura <input id="ura" type="time" required></label>
+    <label>Trajanje (ur) <input id="trajanje" type="number" min="0.5" max="24" step="0.5" value="2" required></label>
+    <label>Največ hoje (min) <input id="hoja" type="number" min="1" max="60" value="15" required></label>
+    <label class="kljukica"><input id="ev" type="checkbox"> električni avto</label>
+    <button id="gumb" type="submit">Poišči</button>
+  </form>
+
+  <div id="obvestilo" class="obvestilo" hidden></div>
+
+  <section id="rezultat" class="plosca" hidden>
+    <h2>Priporočila</h2>
+    <p id="povzetek" class="opomba"></p>
+    <table id="priporocila"><thead><tr><th>#</th><th>Parkirišče</th><th class="st">Cena</th><th class="st">Hoja</th><th class="st">Mest</th><th class="st">Ocena</th></tr></thead><tbody></tbody></table>
+    <p id="izlocena" class="opomba"></p>
+    <h2>Cena glede na trajanje (isti prihod)</h2>
+    <div id="cenik" class="cenik"></div>
+  </section>
+
+  <section class="plosca">
+    <h2>Komunikacija prek cevi</h2>
+    <table id="dnevnik"><thead><tr><th>Čas</th><th>Zahtevek</th><th>Izid</th><th class="st">Čas odziva</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
