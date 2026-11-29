@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parkiranje v Mariboru</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Parkiranje v Mariboru</h1>
+  <div id="viri-trak" class="viri-trak"></div>
+</header>
+<div id="obvestilo" class="obvestilo" hidden></div>
+
+<div class="postavitev">
+  <aside>
+    <nav class="zavihki">
+      <button data-zavihek="z-nacrt" class="aktiven">Načrt</button>
+      <button data-zavihek="z-mesta">Moja mesta</button>
+      <button data-zavihek="z-podatki">Podatki</button>
+    </nav>
+
+    <!-- NAČRT -->
+    <section id="z-nacrt" class="zavihek">
+      <h2>Cilj</h2>
+      <div class="vrsta">
+        <input id="iskanje" placeholder="Naslov, npr. Glavni trg 1" autocomplete="off">
+        <button id="isci" type="button">Išči</button>
+      </div>
+      <ul id="zadetki" class="zadetki"></ul>
+      <p class="opomba">ali klikni na zemljevid · <span id="cilj-opis">cilj ni izbran</span></p>
+      <div class="vrsta">
+        <select id="shranjeni"><option value="">Shranjeni cilji ...</option></select>
+        <button id="shrani-cilj" type="button" class="drugotni" disabled>Shrani cilj</button>
+      </div>
+
+      <h2>Kdaj in kako</h2>
+      <div class="mreza">
+        <label>Datum <input id="datum" type="date"></label>
+        <label>Ura <input id="ura" type="time"></label>
+        <label>Trajanje (ur) <input id="trajanje" type="number" min="0.5" max="24" step="0.5" value="2"></label>
+        <label>Največ hoje (min) <input id="hoja" type="number" min="1" max="60" value="15"></label>
+      </div>
+      <label class="kljukica"><input id="ev" type="checkbox"> električni avto (prednost polnilnicam)</label>
+      <label class="kljukica"><input id="z-mbajk" type="checkbox" checked> predlagaj tudi »parkiraj dlje + MBajk«</label>
+      <button id="nacrtuj" type="button" class="polno" disabled>Predlagaj parkiranje</button>
+      <p id="nacrt-vreme" class="opomba"></p>
+      <ol id="moznosti" class="moznosti"></ol>
+    </section>
+
+    <!-- MOJA MESTA -->
+    <section id="z-mesta" class="zavihek" hidden>
+      <h2>Lastna parkirišča</h2>
+      <p class="opomba">Dodaj parkirišče, ki ga poznaš (npr. brezplačno), in ga aplikacija upošteva v načrtu.</p>
+      <button id="dodaj-parkirisce" type="button" class="polno">+ Dodaj s klikom na zemljevid</button>
+      <form id="obrazec-parkirisce" class="obrazec" hidden>
+        <input type="hidden" id="p-id">
+        <label>Ime <input id="p-ime" required minlength="2" maxlength="80"></label>
+        <div class="mreza">
+          <label>Cena €/h <input id="p-cena" type="number" min="0" max="20" step="0.1" value="0"></label>
+          <label>Število mest <input id="p-mest" type="number" min="1" max="5000"></label>
+          <label>Mesta za EV <input id="p-ev" type="number" min="0" max="500" value="0"></label>
+        </div>
+        <label>Opomba <input id="p-opomba" maxlength="300"></label>
+        <p class="opomba" id="p-lokacija"></p>
+        <div class="vrsta"><button type="submit">Shrani</button><button type="button" id="p-preklici" class="drugotni">Prekliči</button></div>
+      </form>
+      <h2>Filter parkirišč</h2>
+      <div class="vrsta"><input id="f-q" placeholder="Išči po imenu ali opombi"></div>
+      <div class="mreza">
+        <label>Največ €/h <input id="f-cena" type="number" min="0" max="20" step="0.1"></label>
+        <label>MBajk: vsaj koles <input id="f-kolesa" type="number" min="0" max="40" value="0"></label>
+      </div>
+      <label class="kljukica"><input id="f-ev" type="checkbox"> samo s polnilnicami</label>
+      <ul id="seznam-parkirisc" class="seznam"></ul>
+      <h2>Shranjeni cilji</h2>
+      <ul id="seznam-ciljev" class="seznam"></ul>
+    </section>
+
+    <!-- PODATKI -->
+    <section id="z-podatki" class="zavihek" hidden>
+      <h2>Vreme v Mariboru</h2>
+      <div id="vreme" class="vreme"></div>
+      <h2>Motorizacija (avtomobili na 1.000 prebivalcev)</h2>
+      <div class="graf"><canvas id="g-motorizacija"></canvas></div>
+      <h2>S čim se vozimo v MO Maribor</h2>
+      <div class="graf"><canvas id="g-poti"></canvas></div>
+      <h2>Kje parkirajo vozači na delo (Slovenija)</h2>
+      <div class="graf"><canvas id="g-parkiranje"></canvas></div>
+      <h2>Viri podatkov</h2>
+      <table id="viri"><thead><tr><th>Vir</th><th>Tehnologija</th><th>Osveženo</th><th></th></tr></thead><tbody></tbody></table>
+      <p class="opomba">Viri se osvežijo samodejno po intervalu (MBajk 2 min, vreme 30 min, cenik 1 dan, SURS 1 teden) in ob vsakem odprtju strani, če so zastareli.</p>
+    </section>
+  </aside>
+  <div id="zemljevid"></div>
+</div>
+
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

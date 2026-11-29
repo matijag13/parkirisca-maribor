@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package mbajk;
+
+// Storitev, ki iz javnega vira MBajk (GBFS, JCDecaux) postreže postaje in stanje koles.
+
+message Postaja {
+  string id = 1;
+  string ime = 2;
+  string naslov = 3;
+  double lat = 4;
+  double lon = 5;
+  int32 kapaciteta = 6;
+  int32 kolesa = 7;          // prosta kolesa za izposojo
+  int32 prosta_mesta = 8;    // prosta stojala za vračilo
+  bool deluje = 9;
+  int64 posodobljeno = 10;   // čas zadnjega poročila postaje (Unix)
+}
+
+message SeznamZahtevek {}
+message SeznamOdgovor {
+  repeated Postaja postaje = 1;
+  int64 vir_posodobljen = 2;
+}
+
+message PostajaZahtevek { string id = 1; }
+
+message BlizuZahtevek {
+  double lat = 1;
+  double lon = 2;
+  int32 stevilo = 3;          // koliko najbližjih
+  bool samo_s_kolesi = 4;
+  bool samo_s_prostimi_mesti = 5;
+}
+message PostajaRazdalja {
+  Postaja postaja = 1;
+  int32 razdalja_m = 2;
+}
+message BlizuOdgovor { repeated PostajaRazdalja zadetki = 1; }
+
+message TokZahtevek { double interval_s = 1; int32 najvec = 2; }
+message Sprememba {
+  Postaja postaja = 1;
+  int32 prej_kolesa = 2;
+}
+
+service MBajkStoritev {
+  rpc SeznamPostaj (SeznamZahtevek) returns (SeznamOdgovor) {}
+  rpc PridobiPostajo (PostajaZahtevek) returns (Postaja) {}
+  rpc NajblizjePostaje (BlizuZahtevek) returns (BlizuOdgovor) {}
+  rpc TokSprememb (TokZahtevek) returns (stream Sprememba) {}
+}
