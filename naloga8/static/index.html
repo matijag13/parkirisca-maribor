@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parkiranje Maribor (dogodkovno vodilo)</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Zasedenost parkirišč v Mariboru</h1>
+      <p class="uvod">Gumbi samo pošljejo dogodek na vodilo RabbitMQ. Vse spremembe na strani so obvestila storitev, ki pridejo same, brez osveževanja.</p>
+    </div>
+    <div id="stanje" class="stanje"><span class="pika"></span><span id="stanje-besedilo">povezujem ...</span></div>
+  </header>
+
+  <form id="obrazec" class="plosca">
+    <label>Parkirišče <select id="parkirisce" required></select></label>
+    <label>Registrska številka <input id="registrska" required minlength="3" maxlength="12" placeholder="MB AB-123" autocomplete="off"></label>
+    <label>Prihod <input id="cas" type="datetime-local" required></label>
+    <button id="gumb" type="submit">Prihod vozila</button>
+    <p class="opomba" style="grid-column:1/-1;margin:0">Odhod se zabeleži ob kliku na »Odhod«. Za preizkus obračuna nastavi prihod nekaj ur nazaj.</p>
+  </form>
+
+  <section class="plosca">
+    <h2>Parkirišča</h2>
+    <div id="parkirisca" class="parkirisca"><p class="prazno">Čakam na stanje storitve zasedenosti ... (<code>py zasedenost.py</code>)</p></div>
+  </section>
+
+  <section class="plosca">
+    <h2>Obračuni</h2>
+    <p class="opomba">Ob odhodu storitev zasedenosti pošlje nalogo v vrsto <code>obracun</code>; obdela jo prvi prosti primerek storitve obračuna.</p>
+    <table id="obracuni"><thead><tr><th>Odhod</th><th>Vozilo</th><th>Parkirišče</th><th class="st">Trajanje</th><th class="st">Cena</th><th>Obdelal</th></tr></thead>
+      <tbody><tr><td colspan="6" class="prazno">Še ni odhodov.</td></tr></tbody></table>
+  </section>
+
+  <section class="plosca">
+    <h2>Sporočila na vodilu</h2>
+    <table id="dnevnik"><thead><tr><th>Čas</th><th>Smer</th><th>Tip</th><th>Podrobnosti</th><th>Vir</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<div id="obvestila" class="obvestila"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

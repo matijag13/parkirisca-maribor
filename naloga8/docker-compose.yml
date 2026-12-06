@@ -1,0 +1,12 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: parkirisca-rabbitmq
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # spletni vmesnik za upravljanje (guest / guest)
+    volumes:
+      - rabbitmq-podatki:/var/lib/rabbitmq
+
+volumes:
+  rabbitmq-podatki:
