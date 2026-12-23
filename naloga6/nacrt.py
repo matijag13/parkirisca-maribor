@@ -43,28 +43,49 @@ def najblizja(tocka: Tuple[float, float], postaje: List[Dict], pogoj) -> Optiona
     return min(kandidati, key=lambda x: x[1]) if kandidati else None
 
 
+POLNILNICA_BLIZU_M = 150    # polnilnica toliko od parkirišča šteje kot »ob parkirišču«
+
+
 def nacrtuj(cilj: Tuple[float, float], zacetek: datetime, trajanje_ur: float, parkirisca: List[Dict], postaje: List[Dict],
             placljivost: Optional[dict], elektricni: bool = False, max_hoje_min: int = 15,
-            dez: bool = False) -> List[Dict]:
+            dez: bool = False, hoja_pot: Optional[Dict[str, Dict]] = None,
+            polnilnice: Optional[List[Dict]] = None) -> List[Dict]:
     """Vrne možnosti, urejene po oceni = cena + vrednost časa potovanja tja in nazaj (- bonus za polnilnico).
 
     Za vsako parkirišče: (1) peš do cilja, če je hoja dovolj kratka; (2) z MBajkom, če je parkirišče dlje od cilja:
     peš do najbližje postaje s kolesi, vožnja do postaje s prostim mestom ob cilju, peš do cilja.
     Ob dežju dobi kolo kazen (dvojna vrednost časa vožnje).
+    hoja_pot: {id parkirišča: {"m", "min"}} iz OpenRouteService; za ostala parkirišča je čas hoje ocena.
+    polnilnice: javne polnilnice (OpenStreetMap); pri električnem avtu je bonus tudi za polnilnico ob parkirišču.
     """
+    hoja_pot = hoja_pot or {}
+    polnilnice = polnilnice or []
     moznosti = []
     for p in parkirisca:
         # parkirišče ima lahko svoj čas plačljivosti (bela cona 8–20, Pohorje 24 ur); sicer velja splošni
         ure = placljive_ure(zacetek, trajanje_ur, json.loads(p["placljivost"]) if p.get("placljivost") else placljivost)
         cena = round(ure * (p["cena_na_uro"] or 0), 2)
-        bonus = 1.0 if elektricni and p.get("mest_ev") else 0.0
+        polnilnica = None
+        if elektricni and not p.get("mest_ev") and polnilnice:
+            blizu = [(razdalja_m((p["lat"], p["lon"]), (x["lat"], x["lon"])), x) for x in polnilnice]
+            blizu = [b for b in blizu if b[0] <= POLNILNICA_BLIZU_M]
+            if blizu:
+                d_, x = min(blizu, key=lambda b: b[0])
+                polnilnica = {"ime": x.get("ime") or "javna polnilnica", "razdalja_m": round(d_)}
+        bonus = 1.0 if elektricni and (p.get("mest_ev") or polnilnica) else 0.0
         osnova = {"parkirisce_id": p["id"], "parkirisce": p["ime"], "tip": p["tip"], "vir": p["vir"], "lat": p["lat"], "lon": p["lon"],
                   "cena_eur": cena, "placljivih_ur": ure, "mest_ev": p.get("mest_ev") or 0,
-                  "cena_znana": bool(p.get("cena_znana", 1))}
+                  "cena_znana": bool(p.get("cena_znana", 1)), "cena_na_uro": p["cena_na_uro"] or 0,
+                  "placljivost": p.get("placljivost"), "polnilnica": polnilnica}
         d = razdalja_m((p["lat"], p["lon"]), cilj)
-        hoja = minut(d, HOJA_M_MIN)
+        if p["id"] in hoja_pot:
+            hoja, hoja_m, hoja_vir = hoja_pot[p["id"]]["min"], hoja_pot[p["id"]]["m"], "OpenRouteService"
+        else:
+            hoja, hoja_m, hoja_vir = minut(d, HOJA_M_MIN), round(d * OVINKI), "ocena"
         if hoja <= max_hoje_min:
-            moznosti.append({**osnova, "nacin": "peš", "minut": hoja, "koraki": [f"{hoja} min peš do cilja"],
+            moznosti.append({**osnova, "nacin": "peš", "minut": hoja, "hoja_min": hoja, "hoja_m": hoja_m, "hoja_vir": hoja_vir,
+                             "koraki": [f"{hoja} min peš do cilja ({hoja_m} m{'' if hoja_vir != 'ocena' else ', ocena'})"]
+                             + ([f"polnilnica {polnilnica['ime']} {polnilnica['razdalja_m']} m od parkirišča"] if polnilnica else []),
                              "ocena": round(cena + 2 * hoja * VREDNOST_MINUTE - bonus, 2)})
         if hoja > 8 and postaje:
             a = najblizja((p["lat"], p["lon"]), postaje, lambda s: s["kolesa"] > 0)
@@ -75,7 +96,7 @@ def nacrtuj(cilj: Tuple[float, float], zacetek: datetime, trajanje_ur: float, pa
                 skupaj = pes1 + voznja + pes2
                 if pes1 + pes2 <= max_hoje_min and skupaj < hoja:
                     utez = VREDNOST_MINUTE * (2 if dez else 1)
-                    moznosti.append({**osnova, "nacin": "MBajk", "minut": skupaj,
+                    moznosti.append({**osnova, "nacin": "MBajk", "minut": skupaj, "hoja_min": pes1 + pes2, "hoja_m": round((a[1] + b[1]) * OVINKI), "hoja_vir": "ocena",
                                      "koraki": [f"{pes1} min peš do postaje {a[0]['ime']} ({a[0]['kolesa']} koles)",
                                                 f"{voznja} min z MBajkom do postaje {b[0]['ime']} ({b[0]['prosta_mesta']} prostih mest)",
                                                 f"{pes2} min peš do cilja"],

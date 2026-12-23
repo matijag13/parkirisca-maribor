@@ -1,5 +1,7 @@
 __pycache__/
 .cache/
+.env
+firebase-kljuc*.json
 data/*.db*
 mbajk_pb2.py
 mbajk_pb2_grpc.py

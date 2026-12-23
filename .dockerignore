@@ -1,0 +1,8 @@
+.git
+**/.env
+**/firebase-kljuc*.json
+**/__pycache__
+naloga6/data
+naloga6/.cache
+mobilna
+deploy/skrivnosti

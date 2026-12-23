@@ -7,6 +7,7 @@
 | vreme    | REST (Open-Meteo)           | napoved po urah za 2 dni                     |
 | mbajk    | gRPC (lastna storitev nad GBFS) | postaje in prosta kolesa                 |
 | osm      | REST (Overpass API)         | ostala parkirišča iz OpenStreetMap           |
+| polnilnice | REST (Overpass API)       | javne polnilnice za električna vozila (OSM)  |
 """
 
 import time
@@ -185,12 +186,12 @@ TIP_OSM = {"surface": "na prostem", "multi-storey": "garažna hiša", "undergrou
            "lane": "ob cesti", "rooftop": "na strehi"}
 
 
-def _overpass_splet() -> dict:
+def _overpass_splet(poizvedba: str = OVERPASS_POIZVEDBA) -> dict:
     """Poskusi glavni strežnik Overpass, ob napaki še rezervnega."""
     napaka: Optional[Exception] = None
     for url in OVERPASS:
         try:
-            r = requests.post(url, data={"data": OVERPASS_POIZVEDBA}, headers={"User-Agent": UA}, timeout=120)
+            r = requests.post(url, data={"data": poizvedba}, headers={"User-Agent": UA}, timeout=120)
             r.raise_for_status()
             return r.json()
         except (requests.RequestException, ValueError) as e:
@@ -237,6 +238,31 @@ def osvezi_osm(baza: Baza, beri: Callable[[], dict] = _overpass_splet) -> int:
                         int(brezplacno), "osm", opomba, zdaj()))
     baza.zamenjaj("parkirisce", ["id", "ime", "tip", "lat", "lon", "mest", "mest_ev", "cena_na_uro", "cena_znana", "vir", "opomba", "posodobljeno"],
                   vrstice, "vir = 'osm'")
+    return len(vrstice)
+
+
+OVERPASS_POLNILNICE = """[out:json][timeout:60];
+area["name"="Maribor"]["boundary"="administrative"]["admin_level"="8"]->.a;
+nwr["amenity"="charging_station"](area.a);
+out center tags;"""
+
+
+def osvezi_polnilnice(baza: Baza, beri: Callable[[], dict] = lambda: _overpass_splet(OVERPASS_POLNILNICE)) -> int:
+    """Javne polnilnice za električna vozila (OpenStreetMap, amenity=charging_station); zasebne izpustimo."""
+    vrstice = []
+    for e in beri().get("elements", []):
+        t = e.get("tags", {})
+        lat, lon = (e.get("lat"), e.get("lon")) if "lat" in e else (e.get("center", {}).get("lat"), e.get("center", {}).get("lon"))
+        if lat is None or t.get("access") in ("private", "no"):
+            continue
+        try:
+            prikljuckov = int(t.get("capacity") or t.get("sockets") or 0) or None
+        except ValueError:
+            prikljuckov = None
+        placljivo = {"yes": "plačljivo", "no": "brezplačno"}.get(t.get("fee", ""), "")
+        vrstice.append((f"e{e['type'][0]}{e['id']}", t.get("name") or t.get("operator") or "Polnilnica", lat, lon,
+                        t.get("operator", ""), prikljuckov, placljivo, zdaj()))
+    baza.zamenjaj("polnilnica", ["id", "ime", "lat", "lon", "operater", "prikljuckov", "placljivo", "posodobljeno"], vrstice)
     return len(vrstice)
 
 

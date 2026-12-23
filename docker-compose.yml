@@ -1,0 +1,15 @@
+# RabbitMQ za dogodkovno vodilo končne aplikacije (naloga6) in Naloge 8.
+# Zagon: docker compose up -d   ·   upravljanje: http://localhost:15672 (guest / guest)
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: parkiranje-rabbitmq
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # spletni vmesnik za upravljanje
+    volumes:
+      - rabbitmq-podatki:/var/lib/rabbitmq
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-podatki:

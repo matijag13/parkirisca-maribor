@@ -28,6 +28,17 @@ CREATE TABLE IF NOT EXISTS mbajk_zgodovina (cas TEXT, postaja_id TEXT, kolesa IN
 CREATE TABLE IF NOT EXISTS vreme (cas TEXT PRIMARY KEY, temperatura REAL, verjetnost_padavin INTEGER, padavine REAL, koda INTEGER);
 CREATE TABLE IF NOT EXISTS surs (tabela TEXT, kazalnik TEXT, obmocje TEXT, leto TEXT, vrednost REAL, PRIMARY KEY (tabela, kazalnik, obmocje, leto));
 CREATE TABLE IF NOT EXISTS geokodirano (naslov TEXT PRIMARY KEY, lat REAL, lon REAL, najdeno INTEGER, cas TEXT);
+CREATE TABLE IF NOT EXISTS pes_pot (od TEXT, do TEXT, razdalja_m REAL, trajanje_s REAL, cas TEXT, PRIMARY KEY (od, do));
+CREATE TABLE IF NOT EXISTS polnilnica (
+    id TEXT PRIMARY KEY, ime TEXT, lat REAL NOT NULL, lon REAL NOT NULL, operater TEXT, prikljuckov INTEGER,
+    placljivo TEXT, posodobljeno TEXT
+);
+CREATE TABLE IF NOT EXISTS seja (
+    id TEXT PRIMARY KEY, parkirisce_id TEXT NOT NULL, parkirisce TEXT NOT NULL, registrska TEXT NOT NULL,
+    zacetek TEXT NOT NULL, konec TEXT, stanje TEXT NOT NULL DEFAULT 'aktivna', cena_eur REAL, placljivih_ur REAL,
+    cena_na_uro REAL, placljivost TEXT, trajanje_min INTEGER, obracunal TEXT, posodobljeno TEXT, lastnik TEXT
+);
+CREATE TABLE IF NOT EXISTS telefon (fid TEXT PRIMARY KEY, lastnik TEXT NOT NULL, posodobljeno TEXT, jezik TEXT NOT NULL DEFAULT 'sl');
 CREATE TABLE IF NOT EXISTS cilj (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ime TEXT NOT NULL, naslov TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
     opomba TEXT DEFAULT '', ustvarjen TEXT
@@ -51,6 +62,10 @@ class Baza:
                 c.execute("ALTER TABLE parkirisce ADD COLUMN cena_znana INTEGER DEFAULT 1")
             if "placljivost" not in stolpci:      # čas plačljivosti posameznega parkirišča (JSON); prazno = splošni
                 c.execute("ALTER TABLE parkirisce ADD COLUMN placljivost TEXT")
+            if "jezik" not in {r["name"] for r in c.execute("PRAGMA table_info(telefon)")}:
+                c.execute("ALTER TABLE telefon ADD COLUMN jezik TEXT NOT NULL DEFAULT 'sl'")
+            if "lastnik" not in {r["name"] for r in c.execute("PRAGMA table_info(seja)")}:   # prazno = spletna stran
+                c.execute("ALTER TABLE seja ADD COLUMN lastnik TEXT")
 
     @contextmanager
     def povezava(self):

@@ -1,0 +1,10 @@
+{
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Parkiranje Maribor",
+        "supportEmail": "matija.gusel@gmail.com"
+      }
+    }
+  }
+}

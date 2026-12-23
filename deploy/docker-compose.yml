@@ -1,0 +1,70 @@
+# Javna postavitev na enem strežniku. Navzven je odprt samo Caddy (80 za potrdilo, 443 HTTPS).
+# Zagon iz mape deploy:  cp .env.example .env  (izpolni)  ->  docker compose up -d --build
+name: parkiranje
+
+x-python: &python
+  image: parkiranje-app
+  build: {context: .., dockerfile: deploy/Dockerfile}
+  restart: unless-stopped
+  env_file: .env
+  environment: &okolje
+    AMQP_URL: amqp://${RABBITMQ_UPORABNIK}:${RABBITMQ_GESLO}@rabbitmq:5672/%2F
+    MBAJK_NASLOV: mbajk:50052
+    BAZA_POT: /podatki/parkiranje.db
+    TMPDIR: /cev                  # poimenovana cev je na Linuxu vtičnica Unix; mapa je skupna aplikaciji in računskemu procesu
+  volumes: [podatki:/podatki, cev:/cev]
+  depends_on:
+    rabbitmq: {condition: service_healthy}
+  logging: &dnevnik {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: {DOMENA: "${DOMENA}"}
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
+    depends_on: [app]
+    logging: *dnevnik
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq             # podatki v volumnu so vezani na ime vozlišča
+    restart: unless-stopped
+    ports: ["127.0.0.1:15672:15672"]   # upravljanje samo prek tunela: ssh -L 15672:localhost:15672 uporabnik@streznik
+    environment: {RABBITMQ_DEFAULT_USER: "${RABBITMQ_UPORABNIK}", RABBITMQ_DEFAULT_PASS: "${RABBITMQ_GESLO}"}
+    volumes: [rabbitmq:/var/lib/rabbitmq]
+    healthcheck: {test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity], interval: 10s, timeout: 10s, retries: 12, start_period: 20s}
+    logging: *dnevnik
+
+  mbajk:
+    <<: *python
+    command: python mbajk_streznik.py --naslov 0.0.0.0:50052
+  racun:
+    <<: *python
+    command: python racunski_streznik.py
+  seje:
+    <<: *python
+    command: python storitev_seje.py
+  obracun-a:
+    <<: *python
+    command: python obracun.py --ime A
+  obracun-b:
+    <<: *python
+    command: python obracun.py --ime B
+  obvestila:
+    <<: *python
+    command: python obvestila.py
+    volumes: [podatki:/podatki, "./skrivnosti:/skrivnosti:ro"]
+  app:
+    <<: *python
+    command: python app.py
+    environment: {<<: *okolje, HOST: 0.0.0.0, ZA_POSREDNIKOM: "*"}   # vrata 8000 vidi samo Caddy v omrežju Docker
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/zdravje', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes: {podatki: , cev: , rabbitmq: , caddy: }

@@ -4,7 +4,7 @@ import logging
 import threading
 import time
 from datetime import datetime
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from baza import Baza
 
@@ -18,6 +18,7 @@ class Osvezevalnik:
         self._tece: set = set()
         self._kljuc = threading.Lock()
         self._ustavi = threading.Event()
+        self.ob_osvezitvi: Optional[Callable[[str, bool, str], None]] = None   # npr. objava dogodka na vodilo
 
     def dodaj(self, ime: str, tehnologija: str, opis: str, interval_s: int, fn: Callable[[], int]) -> None:
         self.baza.registriraj_vir(ime, tehnologija, opis, interval_s)
@@ -32,14 +33,20 @@ class Osvezevalnik:
         try:
             zapisov = self.viri[ime]()
             self.baza.zabelezi_vir(ime, None, zapisov)
-            return True, f"{zapisov} zapisov"
+            izid = (True, f"{zapisov} zapisov")
         except Exception as e:                      # vir je zunanji: napako zapišemo, ne podremo aplikacije
             log.warning("vir %s: %s", ime, e)
             self.baza.zabelezi_vir(ime, f"{type(e).__name__}: {e}")
-            return False, str(e)
+            izid = (False, str(e))
         finally:
             with self._kljuc:
                 self._tece.discard(ime)
+        if self.ob_osvezitvi:
+            try:
+                self.ob_osvezitvi(ime, *izid)
+            except Exception as e:                  # obvestilo ni bistveno: osvežitev je uspela ne glede na to
+                log.warning("obvestilo o osvežitvi %s: %s", ime, e)
+        return izid
 
     def zapadli(self) -> List[str]:
         zdaj = datetime.now()

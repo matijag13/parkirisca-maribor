@@ -10,7 +10,10 @@
 <body>
 <header>
   <h1>Parkiranje v Mariboru</h1>
-  <div id="viri-trak" class="viri-trak"></div>
+  <div class="glava-desno">
+    <div id="viri-trak" class="viri-trak"></div>
+    <span id="vodilo-znak" class="vir-znak" title="dogodkovno vodilo RabbitMQ">vodilo</span>
+  </div>
 </header>
 <div id="obvestilo" class="obvestilo" hidden></div>
 
@@ -18,8 +21,11 @@
   <aside>
     <nav class="zavihki">
       <button data-zavihek="z-nacrt" class="aktiven">Načrt</button>
-      <button data-zavihek="z-mesta">Moja mesta</button>
+      <button data-zavihek="z-pomocnik">Pomočnik</button>
+      <button data-zavihek="z-parkiram">Parkiram</button>
+      <button data-zavihek="z-mesta">Mesta</button>
       <button data-zavihek="z-podatki">Podatki</button>
+      <button data-zavihek="z-sistem">Sistem</button>
     </nav>
 
     <!-- NAČRT -->
@@ -47,7 +53,36 @@
       <label class="kljukica"><input id="z-mbajk" type="checkbox" checked> predlagaj tudi »parkiraj dlje + MBajk«</label>
       <button id="nacrtuj" type="button" class="polno" disabled>Predlagaj parkiranje</button>
       <p id="nacrt-vreme" class="opomba"></p>
+      <p id="nacrt-racun" class="opomba"></p>
       <ol id="moznosti" class="moznosti"></ol>
+      <p id="nacrt-izvoz" class="opomba" hidden></p>
+    </section>
+
+    <!-- POMOČNIK (LLM) -->
+    <section id="z-pomocnik" class="zavihek" hidden>
+      <h2>Povej, kam greš</h2>
+      <p class="opomba">Napiši po svoje, npr. »jutri ob 9h grem v službo za 3 ure, imam električni avto« ali »v soboto popoldne na Glavni trg, ne bi hodil več kot 5 minut«. Jezikovni model iz besedila razbere podatke, načrt izračuna aplikacija, model pa izbiro na kratko razloži.</p>
+      <textarea id="vprasanje" rows="3" maxlength="500" placeholder="Kam in kdaj greš?"></textarea>
+      <button id="vprasaj" type="button" class="polno">Vprašaj pomočnika</button>
+      <div id="pomocnik-izid"></div>
+    </section>
+
+    <!-- PARKIRAM (seje prek RabbitMQ) -->
+    <section id="z-parkiram" class="zavihek" hidden>
+      <h2>Moje parkiranje</h2>
+      <p class="opomba">Ko parkiraš, klikni »Parkiram tukaj« pri možnosti v načrtu ali izberi parkirišče spodaj. Ob koncu klikni »Končaj«: obračun naredi ločena storitev prek vodila RabbitMQ, rezultat pa se pokaže sam.</p>
+      <div class="mreza">
+        <label>Registrska številka <input id="registrska" maxlength="12" placeholder="MB AB-123" autocomplete="off"></label>
+        <label>Parkirišče <select id="seja-parkirisce"></select></label>
+      </div>
+      <button id="zacni-sejo" type="button" class="polno">Parkiram tukaj</button>
+      <h2>Aktivna parkiranja</h2>
+      <ul id="seje-aktivne" class="seznam"></ul>
+      <h2>Zgodovina in potrdila</h2>
+      <ul id="seje-zgodovina" class="seznam"></ul>
+      <h2>Kje zdaj parkirajo uporabniki aplikacije</h2>
+      <ul id="zasedenost" class="seznam"></ul>
+      <p class="opomba">Prave zasedenosti Marprom ne objavlja; to so samo aktivna parkiranja v tej aplikaciji.</p>
     </section>
 
     <!-- MOJA MESTA -->
@@ -91,7 +126,16 @@
       <div class="graf"><canvas id="g-parkiranje"></canvas></div>
       <h2>Viri podatkov</h2>
       <table id="viri"><thead><tr><th>Vir</th><th>Tehnologija</th><th>Osveženo</th><th></th></tr></thead><tbody></tbody></table>
-      <p class="opomba">Viri se osvežijo samodejno po intervalu (MBajk 2 min, vreme 30 min, cenik 1 dan, SURS in OpenStreetMap 1 teden) in ob vsakem odprtju strani, če so zastareli.</p>
+      <p class="opomba">Viri se osvežijo samodejno po intervalu (MBajk 2 min in sproti prek toka gRPC, vreme 30 min, cenik 1 dan, SURS, OpenStreetMap in polnilnice 1 teden). O vsaki osvežitvi stran obvesti vodilo, zato se prikaz posodobi sam.</p>
+    </section>
+
+    <!-- SISTEM -->
+    <section id="z-sistem" class="zavihek" hidden>
+      <h2>Komponente sistema</h2>
+      <p class="opomba">Katera tehnologija kje teče in ali ta trenutek deluje. Stanje se osvežuje samo.</p>
+      <ul id="sistem" class="sistem"></ul>
+      <h2>Sporočila na vodilu</h2>
+      <table id="dnevnik"><thead><tr><th>Čas</th><th>Dogodek</th><th>Vir</th></tr></thead><tbody></tbody></table>
     </section>
   </aside>
   <div id="zemljevid"></div>

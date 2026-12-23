@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shema XML dokumentov, ki jih vrača aplikacija Parkiranje Maribor:
+     <priporocila> (odgovor GET /parking?format=xml) in <potrdilo> (potrdilo o končanem parkiranju). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:tids:parkiranje-maribor"
+           targetNamespace="urn:tids:parkiranje-maribor"
+           elementFormDefault="qualified">
+
+  <!-- ===== enostavni tipi ===== -->
+  <xs:simpleType name="Znesek">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0"/>
+      <xs:fractionDigits value="2"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Sirina">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="46.40"/>
+      <xs:maxInclusive value="46.70"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Dolzina">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="15.40"/>
+      <xs:maxInclusive value="15.85"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Nacin">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="peš"/>
+      <xs:enumeration value="MBajk"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Registrska">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[A-ZČŠŽ0-9][A-ZČŠŽ0-9 \-]{2,11}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CasMinute">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ===== sestavljeni tipi ===== -->
+  <xs:complexType name="Lokacija">
+    <xs:attribute name="lat" type="Sirina" use="required"/>
+    <xs:attribute name="lon" type="Dolzina" use="required"/>
+  </xs:complexType>
+
+  <xs:complexType name="Cilj">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="lat" type="Sirina" use="required"/>
+        <xs:attribute name="lon" type="Dolzina" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="Parkirisce">
+    <xs:sequence>
+      <xs:element name="ime" type="xs:string"/>
+      <xs:element name="lokacija" type="Lokacija"/>
+      <xs:element name="polnilnica" minOccurs="0">
+        <xs:complexType>
+          <xs:simpleContent>
+            <xs:extension base="xs:string">
+              <xs:attribute name="razdalja" type="xs:nonNegativeInteger" use="required"/>
+            </xs:extension>
+          </xs:simpleContent>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:string" use="required"/>
+    <xs:attribute name="tip" type="xs:string" use="required"/>
+    <xs:attribute name="vir" type="xs:string" use="required"/>
+    <xs:attribute name="mestEV" type="xs:nonNegativeInteger" default="0"/>
+  </xs:complexType>
+
+  <xs:complexType name="Moznost">
+    <xs:sequence>
+      <xs:element name="parkirisce" type="Parkirisce"/>
+      <xs:element name="hoja">
+        <xs:complexType>
+          <xs:attribute name="razdalja" type="xs:nonNegativeInteger" use="required"/>
+          <xs:attribute name="minut" type="xs:positiveInteger" use="required"/>
+          <xs:attribute name="ocena" type="xs:boolean" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="cena">
+        <xs:complexType>
+          <xs:attribute name="znesek" type="Znesek" use="required"/>
+          <xs:attribute name="valuta" type="xs:string" fixed="EUR"/>
+          <xs:attribute name="placljivihUr" type="xs:decimal" use="required"/>
+          <xs:attribute name="ocena" type="xs:boolean" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="minutDoCilja" type="xs:positiveInteger"/>
+      <xs:element name="ocena" type="xs:decimal"/>
+      <xs:element name="koraki">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="korak" type="xs:string" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="rang" type="xs:positiveInteger" use="required"/>
+    <xs:attribute name="nacin" type="Nacin" use="required"/>
+  </xs:complexType>
+
+  <!-- ===== korenski element: priporočila ===== -->
+  <xs:element name="priporocila">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="zahteva">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="cilj" type="Cilj"/>
+              <xs:element name="radij" type="xs:positiveInteger"/>
+              <xs:element name="prihod" type="CasMinute"/>
+              <xs:element name="trajanjeUr" type="xs:decimal"/>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="vreme" minOccurs="0">
+          <xs:complexType>
+            <xs:attribute name="temperatura" type="xs:decimal" use="required"/>
+            <xs:attribute name="verjetnostPadavin" type="xs:nonNegativeInteger" use="required"/>
+            <xs:attribute name="padavine" type="xs:decimal" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="moznost" type="Moznost" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="ustvarjeno" type="xs:dateTime" use="required"/>
+      <xs:attribute name="racunal" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- ===== korenski element: potrdilo o parkiranju ===== -->
+  <xs:element name="potrdilo">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="vozilo">
+          <xs:complexType>
+            <xs:attribute name="registrska" type="Registrska" use="required"/>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="parkirisce">
+          <xs:complexType>
+            <xs:simpleContent>
+              <xs:extension base="xs:string">
+                <xs:attribute name="id" type="xs:string" use="required"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="zacetek" type="CasMinute"/>
+        <xs:element name="konec" type="CasMinute"/>
+        <xs:element name="trajanjeMinut" type="xs:nonNegativeInteger"/>
+        <xs:element name="obracun">
+          <xs:complexType>
+            <xs:attribute name="cenaNaUro" type="Znesek" use="required"/>
+            <xs:attribute name="placljivihUr" type="xs:decimal" use="required"/>
+            <xs:attribute name="znesek" type="Znesek" use="required"/>
+            <xs:attribute name="valuta" type="xs:string" fixed="EUR"/>
+            <xs:attribute name="obracunal" type="xs:string" use="required"/>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="stevilka" type="xs:string" use="required"/>
+      <xs:attribute name="izdano" type="xs:dateTime" use="required"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

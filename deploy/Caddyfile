@@ -1,0 +1,8 @@
+{$DOMENA} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Content-Type-Options nosniff
+	reverse_proxy app:8000 {
+		flush_interval -1   # sprotna obvestila (SSE) naprej brez čakanja
+	}
+}
