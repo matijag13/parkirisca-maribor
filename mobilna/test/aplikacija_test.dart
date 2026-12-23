@@ -51,6 +51,26 @@ void main() {
     test('čez večer', () => expect(ure('2026-11-30T21:00', '2026-12-01T07:00'), 2));
     test('sobota do 13h', () => expect(ure('2026-12-05T12:00', '2026-12-05T18:00'), 1));
     test('nedelja brezplačno', () => expect(ure('2026-12-06T10:00', '2026-12-06T18:00'), 0));
+    test('praznik je kot nedelja', () {
+      expect(ure('2026-12-25T10:00', '2026-12-25T12:00'), 0);
+      expect(ure('2026-04-06T10:00', '2026-04-06T12:00'), 0);
+      expect(vrstaDneva(DateTime(2027, 3, 29)), 'nedelja');
+      expect(vrstaDneva(DateTime(2026, 12, 24)), 'delavnik');
+      expect(placljivoZdaj(DateTime(2026, 12, 25, 10), pravila), isFalse);
+    });
+    test('prvih 10 minut v beli coni', () {
+      const bela = {'delavnik': {'od': 8, 'do': 20}, 'brezplacno_min': 10};
+      double u(int min) => placljiveUre(DateTime(2026, 11, 30, 10), DateTime(2026, 11, 30, 10, min), bela);
+      expect(u(10), 0);
+      expect(u(30), 0.5);
+      expect(placljivoZdaj(DateTime(2026, 11, 30, 10), bela), isTrue);
+    });
+    test('polnilnica je vidna v obeh jezikih', () {
+      final j = {'parkirisce_id': 'a', 'parkirisce': 'A', 'nacin': 'peš', 'lat': 1, 'lon': 1, 'minut': 1, 'koraki': <String>[], 'polnilnica': {'ime': 'x'}};
+      jezik = Jezik.en;
+      expect(Moznost.izJson(j).polnilnica, isTrue);
+      jezik = Jezik.sl;
+    });
     test('brez pravil vse', () => expect(placljiveUre(DateTime(2026, 12, 6, 10), DateTime(2026, 12, 6, 12), null), 2));
   });
 

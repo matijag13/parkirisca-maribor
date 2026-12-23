@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'jezik.dart';
 
 /// Območna koda bele cone (311–318) za plačilo z EasyPark ali SMS; ograjena in druga parkirišča je nimajo.
 String? obmocnaKoda(String parkirisceId) => RegExp(r'^c(\d{3})-').firstMatch(parkirisceId)?.group(1);
@@ -57,12 +56,13 @@ class Moznost {
         placljivihUr = _d(j['placljivih_ur']) ?? 0,
         minut = j['minut'] as int,
         mestEv = (j['mest_ev'] as int?) ?? 0,
-        polnilnica = j[tr('polnilnica', 'charger')] != null,
+        polnilnica = j['polnilnica'] != null,
+        samoStranke = j['samo_stranke'] == true,
         koraki = (j['koraki'] as List).cast<String>();
 
   final String id, ime, nacin;
   final double lat, lon, cena, placljivihUr;
-  final bool cenaZnana, polnilnica;
+  final bool cenaZnana, polnilnica, samoStranke;
   final int minut, mestEv;
   final List<String> koraki;
 
@@ -82,6 +82,7 @@ class Seja {
         placljivihUr = _d(j['placljivih_ur']),
         trajanjeMin = j['trajanje_min'] as int?,
         cenaNaUro = _d(j['cena_na_uro']) ?? 0,
+        cenaZnana = j['cena_znana'] != 0,
         placljivost = _pravila(j['placljivost']);
 
   final String id, parkirisceId, parkirisce, registrska, stanje;
@@ -90,6 +91,7 @@ class Seja {
   final double? cena, placljivihUr;
   final int? trajanjeMin;
   final double cenaNaUro;
+  final bool cenaZnana;
   final Map<String, dynamic>? placljivost;
 
   bool get aktivna => stanje == 'aktivna';
@@ -104,9 +106,35 @@ class Seja {
   }
 }
 
+const _prazniki = {(1, 1), (1, 2), (2, 8), (4, 27), (5, 1), (5, 2), (6, 25), (8, 15), (10, 31), (11, 1), (12, 25), (12, 26)};
+
+DateTime _velikonocniPonedeljek(int leto) {
+  final a = leto % 19, b = leto ~/ 100, c = leto % 100;
+  final h = (19 * a + b - b ~/ 4 - (b - (b + 8) ~/ 25 + 1) ~/ 3 + 15) % 30;
+  final k = (32 + 2 * (b % 4) + 2 * (c ~/ 4) - h - c % 4) % 7;
+  final n = h + k - 7 * ((a + 11 * h + 22 * k) ~/ 451) + 114;
+  return DateTime(leto, n ~/ 31, n % 31 + 2);
+}
+
+/// Ključ pravil plačljivosti; za dela proste dni veljajo pravila za nedeljo (kot prazniki.py na strežniku).
+String vrstaDneva(DateTime d) {
+  if (d.weekday == 7 || _prazniki.contains((d.month, d.day)) || _velikonocniPonedeljek(d.year) == DateTime(d.year, d.month, d.day)) return 'nedelja';
+  return d.weekday == 6 ? 'sobota' : 'delavnik';
+}
+
+int brezplacnoMin(Map<String, dynamic>? pravila) => (pravila?['brezplacno_min'] as num?)?.toInt() ?? 0;
+
+/// Ali se v tem trenutku zaračunava (ne glede na brezplačne začetne minute).
+bool placljivoZdaj(DateTime zdaj, Map<String, dynamic>? pravila) {
+  if (pravila == null) return true;
+  final okno = pravila[vrstaDneva(zdaj)];
+  final u = zdaj.hour + zdaj.minute / 60;
+  return okno is Map && u >= (okno['od'] as num) && u < (okno['do'] as num);
+}
+
 /// Kdaj se danes začne plačevanje, če zdaj še ni plačljivo; null, če danes ni več plačljivo.
 DateTime? placljivoOd(DateTime zdaj, Map<String, dynamic>? pravila) {
-  final okno = pravila?[zdaj.weekday <= 5 ? 'delavnik' : (zdaj.weekday == 6 ? 'sobota' : 'nedelja')];
+  final okno = pravila?[vrstaDneva(zdaj)];
   if (okno is! Map) return null;
   final od = DateTime(zdaj.year, zdaj.month, zdaj.day).add(Duration(minutes: ((okno['od'] as num) * 60).round()));
   return od.isAfter(zdaj) ? od : null;
@@ -116,10 +144,10 @@ DateTime? placljivoOd(DateTime zdaj, Map<String, dynamic>? pravila) {
 double placljiveUre(DateTime od, DateTime doo, Map<String, dynamic>? pravila) {
   if (!doo.isAfter(od)) return 0;
   if (pravila == null) return doo.difference(od).inSeconds / 3600;
+  if (doo.difference(od).inSeconds <= brezplacnoMin(pravila) * 60) return 0;
   var skupaj = 0.0;
   for (var dan = DateTime(od.year, od.month, od.day); !dan.isAfter(doo); dan = DateTime(dan.year, dan.month, dan.day + 1)) {
-    final kljuc = dan.weekday <= 5 ? 'delavnik' : (dan.weekday == 6 ? 'sobota' : 'nedelja');
-    final okno = pravila[kljuc];
+    final okno = pravila[vrstaDneva(dan)];
     if (okno is! Map) continue;
     DateTime ob(Object? ura) => dan.add(Duration(minutes: ((ura as num) * 60).round()));
     final a = ob(okno['od']), b = ob(okno['do']);

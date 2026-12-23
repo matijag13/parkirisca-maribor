@@ -3,7 +3,7 @@
 - Matrix API (en klic za vsa parkirišča v okolici): POST /v2/matrix/foot-walking -> razdalje (m) in trajanja (s).
 - Directions API (izbrana možnost): POST /v2/directions/foot-walking/geojson -> črta poti za zemljevid.
 
-Brezplačen ključ (https://openrouteservice.org/dev/#/signup) je v .env kot ORS_API_KEY. Brez ključa ali ob napaki
+Brezplačen ključ (https://account.heigit.org) je v .env kot ORS_API_KEY. Brez ključa ali ob napaki
 aplikacija dela naprej z oceno iz zračne razdalje (×1,3), možnost pa je označena kot ocena.
 Rezultati se shranijo v bazo, da iste poti ne računamo znova (brezplačni ključ ima omejeno število klicev na dan).
 """
@@ -19,7 +19,7 @@ from nacrt import razdalja_m
 
 log = logging.getLogger("pot")
 
-ORS = "https://api.openrouteservice.org"
+ORS = "https://api.heigit.org/openrouteservice"      # od 24. 11. 2026 namesto api.openrouteservice.org
 
 
 def _kljuc_tocke(t: Tuple[float, float]) -> str:

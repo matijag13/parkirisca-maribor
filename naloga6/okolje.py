@@ -25,4 +25,6 @@ def nalozi_env(pot: Path = MAPA / ".env") -> None:
         vrstica = vrstica.strip()
         if vrstica and not vrstica.startswith("#") and "=" in vrstica:
             k, v = vrstica.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            v = v.strip().strip('"').strip("'")
+            if v:                                    # prazna vrednost ne sme skriti ključa iz naloga4/.env
+                os.environ.setdefault(k.strip(), v)

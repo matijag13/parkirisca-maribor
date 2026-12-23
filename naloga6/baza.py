@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS polnilnica (
 CREATE TABLE IF NOT EXISTS seja (
     id TEXT PRIMARY KEY, parkirisce_id TEXT NOT NULL, parkirisce TEXT NOT NULL, registrska TEXT NOT NULL,
     zacetek TEXT NOT NULL, konec TEXT, stanje TEXT NOT NULL DEFAULT 'aktivna', cena_eur REAL, placljivih_ur REAL,
-    cena_na_uro REAL, placljivost TEXT, trajanje_min INTEGER, obracunal TEXT, posodobljeno TEXT, lastnik TEXT
+    cena_na_uro REAL, placljivost TEXT, trajanje_min INTEGER, obracunal TEXT, posodobljeno TEXT, lastnik TEXT,
+    cena_znana INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS telefon (fid TEXT PRIMARY KEY, lastnik TEXT NOT NULL, posodobljeno TEXT, jezik TEXT NOT NULL DEFAULT 'sl');
 CREATE TABLE IF NOT EXISTS cilj (
@@ -64,6 +65,8 @@ class Baza:
                 c.execute("ALTER TABLE parkirisce ADD COLUMN placljivost TEXT")
             if "jezik" not in {r["name"] for r in c.execute("PRAGMA table_info(telefon)")}:
                 c.execute("ALTER TABLE telefon ADD COLUMN jezik TEXT NOT NULL DEFAULT 'sl'")
+            if "cena_znana" not in {r["name"] for r in c.execute("PRAGMA table_info(seja)")}:
+                c.execute("ALTER TABLE seja ADD COLUMN cena_znana INTEGER NOT NULL DEFAULT 1")
             if "lastnik" not in {r["name"] for r in c.execute("PRAGMA table_info(seja)")}:   # prazno = spletna stran
                 c.execute("ALTER TABLE seja ADD COLUMN lastnik TEXT")
 

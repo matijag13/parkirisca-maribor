@@ -159,6 +159,7 @@ py app.py                     # http://127.0.0.1:8000
 | `racunski_streznik.py`, `cev.py`, `odjemalec_cevi.py` | računski proces in odjemalec poimenovane cevi |
 | `vodilo.py`, `storitev_seje.py`, `obracun.py` | dogodkovno vodilo, storitev sej, obračun |
 | `uporabniki.py`, `obvestila.py` | prijava iz mobilne aplikacije (Firebase ID token), potisna obvestila (FCM) |
+| `prazniki.py` | dela prosti dnevi; takrat veljajo pravila za nedeljo |
 | `prevodi.py` | angleška besedila za mobilno aplikacijo |
 | `llm.py`, `asistent.py` | klic Groq in pomočnik |
 | `xml_izvoz.py`, `sheme/` | izvoz XML, shema XSD, pretvorba XSLT |

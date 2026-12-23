@@ -314,6 +314,7 @@ class _ZaslonNacrtState extends State<ZaslonNacrt> {
               Text(tr('${m.minut} min do cilja', '${m.minut} min to destination')),
               if (m.mestEv > 0 || m.polnilnica) ...[SizedBox(width: 6), Icon(Icons.ev_station, size: 18), Text(tr('polnilnica', 'charger'))],
             ]),
+            if (m.samoStranke) Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('Samo za stranke', 'Customers only'), style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.error))),
             if (izbrana) ...[
               if (m.kolo) for (final k in m.koraki) Padding(padding: const EdgeInsets.only(top: 4), child: Text('· $k', style: t.textTheme.bodySmall)),
               const SizedBox(height: 10),

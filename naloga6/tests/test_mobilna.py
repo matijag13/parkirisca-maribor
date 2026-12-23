@@ -18,7 +18,10 @@ from google.auth import crypt, jwt
 
 import app as aplikacija
 import obracun
+import nacrt
 import obvestila
+import okolje
+import prazniki
 import prevodi
 import storitev_seje
 import uporabniki
@@ -106,6 +109,40 @@ class TestZascita(Osnova):
         self.assertEqual(self.c.get("/api/seje/ni/potrdilo", headers={"Accept-Language": "en-US"}).json()["detail"], "seja ne obstaja")
         self.assertEqual(prevodi.prevedi("3 min peš do postaje Trg Leona Štuklja (4 koles)"), "3 min walk to the Trg Leona Štuklja station (4 bikes)")
         self.assertEqual(prevodi.prevedi("neznano besedilo"), "neznano besedilo")
+
+
+class TestCenaInPrazniki(Osnova):
+    BELA = {"delavnik": {"od": 8, "do": 20}, "sobota": {"od": 8, "do": 13}, "brezplacno_min": 10}
+
+    def ure(self, zacetek, ur, pravila=None):
+        return nacrt.placljive_ure(dt.datetime.fromisoformat(zacetek), ur, pravila or self.BELA)
+
+    def test_prazniki(self):
+        self.assertEqual([str(prazniki.velikonocni_ponedeljek(l)) for l in (2024, 2025, 2026, 2027)], ["2024-04-01", "2025-04-21", "2026-04-06", "2027-03-29"])
+        self.assertEqual(self.ure("2026-12-25T10:00", 2), 0)          # petek, božič
+        self.assertEqual(self.ure("2026-04-06T10:00", 2), 0)          # velikonočni ponedeljek
+        self.assertEqual(self.ure("2026-12-24T10:00", 2), 2)          # navaden četrtek
+        vedno = {k: {"od": 0, "do": 24} for k in ("delavnik", "sobota", "nedelja")}
+        self.assertEqual(self.ure("2026-12-25T10:00", 2, vedno), 2)   # pod Pohorjem se plačuje vse dni
+
+    def test_prazna_nastavitev_ne_skrije_druge(self):
+        with ti.tempfile.TemporaryDirectory() as m, mock.patch.dict(os.environ):
+            os.environ.pop("X_KLJUC", None)
+            for ime, vsebina in (("a", "X_KLJUC=\n"), ("b", "X_KLJUC=prava\n")):
+                (Path(m) / ime).write_text(vsebina, encoding="utf-8")
+                okolje.nalozi_env(Path(m) / ime)
+            self.assertEqual(os.environ["X_KLJUC"], "prava")
+
+    def test_brezplacne_minute(self):
+        self.assertEqual(self.ure("2026-11-30T10:00", 10 / 60), 0)
+        self.assertEqual(self.ure("2026-11-30T10:00", 0.5), 0.5)
+
+    def test_samo_za_stranke_ni_na_vrhu(self):
+        osnova = {"tip": "osm", "vir": "osm", "cena_znana": 1, "cena_na_uro": 0.0, "mest_ev": 0, "placljivost": None}
+        p = [{**osnova, "id": "a", "ime": "Trgovina", "lat": 46.5576, "lon": 15.6455, "opomba": "garažna hiša, samo za stranke, brezplačno"},
+             {**osnova, "id": "b", "ime": "Trg", "lat": 46.5590, "lon": 15.6480, "opomba": "", "cena_na_uro": 1.0}]
+        m = nacrt.nacrtuj((46.5576, 15.6455), dt.datetime(2026, 11, 30, 10), 2, p, [], None)
+        self.assertEqual([(x["parkirisce_id"], x["samo_stranke"]) for x in m], [("b", False), ("a", True)])
 
 
 @unittest.skipUnless(ti._rabbitmq_tece(), "RabbitMQ ne teče (docker compose up -d)")

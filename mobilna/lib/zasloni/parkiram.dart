@@ -104,7 +104,7 @@ class _ZaslonParkiramState extends State<ZaslonParkiram> {
               leading: Icon(x.obracunana ? Icons.receipt_long_outlined : Icons.hourglass_empty),
               title: Text(imeP(x.parkirisce)),
               subtitle: Text(tr('${x.registrska}  ·  ${dan(x.zacetek)} ob ${ura(x.zacetek)}', '${x.registrska}  ·  ${dan(x.zacetek)} at ${ura(x.zacetek)}')),
-              trailing: Text(x.obracunana ? eur(x.cena!) : tr('v obračunu', 'calculating'), style: t.textTheme.titleMedium),
+              trailing: Text(x.obracunana ? _cena(x) : tr('v obračunu', 'calculating'), style: t.textTheme.titleMedium),
               onTap: x.obracunana ? () => prikaziPotrdilo(context, x) : null,
             ),
         ],
@@ -137,8 +137,8 @@ class _ZaslonParkiramState extends State<ZaslonParkiram> {
             ),
             const SizedBox(width: 12),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(eur(x.sprotnaCena(zdaj)), style: t.textTheme.headlineSmall?.copyWith(color: barva, fontWeight: FontWeight.w700)),
-              Text(tr('do zdaj', 'so far'), style: t.textTheme.bodySmall?.copyWith(color: barva)),
+              Text(x.cenaZnana ? eur(x.sprotnaCena(zdaj)) : '?', style: t.textTheme.headlineSmall?.copyWith(color: barva, fontWeight: FontWeight.w700)),
+              Text(x.cenaZnana ? tr('do zdaj', 'so far') : tr('cena ni znana', 'price unknown'), style: t.textTheme.bodySmall?.copyWith(color: barva)),
             ]),
           ]),
           const SizedBox(height: 16),
@@ -187,6 +187,8 @@ class _ZaslonParkiramState extends State<ZaslonParkiram> {
   }
 }
 
+String _cena(Seja x) => x.cenaZnana ? eur(x.cena!) : tr('Cena ni znana', 'Price unknown');
+
 void prikaziPotrdilo(BuildContext context, Seja x) => showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -205,15 +207,15 @@ void prikaziPotrdilo(BuildContext context, Seja x) => showModalBottomSheet<void>
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(tr('Obračun parkiranja', 'Parking summary'), style: t.textTheme.titleLarge, textAlign: TextAlign.center),
               const SizedBox(height: 8),
-              Text(eur(x.cena!), style: t.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+              Text(_cena(x), style: t.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
               const Divider(height: 32),
               v(tr('Parkirišče', 'Place'), imeP(x.parkirisce)),
               v(tr('Vozilo', 'Vehicle'), x.registrska),
               v(tr('Začetek', 'Start'), tr('${dan(x.zacetek)} ob ${ura(x.zacetek)}', '${dan(x.zacetek)} at ${ura(x.zacetek)}')),
               if (x.konec case final k?) v(tr('Konec', 'End'), tr('${dan(k)} ob ${ura(k)}', '${dan(k)} at ${ura(k)}')),
               v(tr('Trajanje', 'Duration'), trajanje(Duration(minutes: x.trajanjeMin ?? 0))),
-              v(tr('Plačljivo', 'Payable'), trajanje(Duration(minutes: ((x.placljivihUr ?? 0) * 60).round()))),
-              v(tr('Cena na uro', 'Price per hour'), eur(x.cenaNaUro)),
+              if (x.cenaZnana) v(tr('Plačljivo', 'Payable'), trajanje(Duration(minutes: ((x.placljivihUr ?? 0) * 60).round()))),
+              if (x.cenaZnana) v(tr('Cena na uro', 'Price per hour'), eur(x.cenaNaUro)),
               const SizedBox(height: 8),
               Text(tr('Informativni izračun, ni račun.', 'Estimate for information, not a receipt.'), style: t.textTheme.bodySmall, textAlign: TextAlign.center),
             ]),

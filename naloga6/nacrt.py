@@ -5,9 +5,12 @@ import math
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
+from prazniki import dela_prost
+
 HOJA_M_MIN = 80        # m/min
 KOLO_M_MIN = 250       # m/min
 OVINKI = 1.3           # zračna razdalja -> pot
+KAZEN_STRANKE = 5.0    # € v oceni: parkirišče samo za stranke pride na vrsto šele, če drugega ni blizu
 VREDNOST_MINUTE = 0.10 # € na minuto potovanja (za primerjavo cene in časa)
 
 
@@ -23,13 +26,18 @@ def minut(razdalja: float, hitrost: float) -> int:
 
 
 def placljive_ure(zacetek: datetime, trajanje_ur: float, placljivost: Optional[dict]) -> float:
-    """Plačljive ure po pravilih iz cenika (delavnik, sobota; nedelja brezplačno). Brez pravil: vse ure."""
+    """Plačljive ure po pravilih iz cenika (delavnik, sobota, nedelja; praznik kot nedelja). Brez pravil: vse ure.
+
+    brezplacno_min: tako kratko parkiranje je v beli coni brezplačno; daljše štejemo od začetka, da cena ni prenizka.
+    """
     if not placljivost:
         return trajanje_ur
+    if trajanje_ur * 60 <= (placljivost.get("brezplacno_min") or 0):
+        return 0.0
     konec = zacetek + timedelta(hours=trajanje_ur)
     skupaj, dan = 0.0, zacetek.date()
     while dan <= konec.date():
-        okno = placljivost.get("delavnik") if dan.weekday() < 5 else placljivost.get("sobota" if dan.weekday() == 5 else "nedelja")
+        okno = placljivost.get("nedelja" if dan.weekday() == 6 or dela_prost(dan) else "sobota" if dan.weekday() == 5 else "delavnik")
         if okno:
             polnoc = datetime.combine(dan, datetime.min.time())
             od, do = polnoc + timedelta(hours=okno["od"]), polnoc + timedelta(hours=okno["do"])
@@ -72,11 +80,15 @@ def nacrtuj(cilj: Tuple[float, float], zacetek: datetime, trajanje_ur: float, pa
             if blizu:
                 d_, x = min(blizu, key=lambda b: b[0])
                 polnilnica = {"ime": x.get("ime") or "javna polnilnica", "razdalja_m": round(d_)}
+        stranke = "samo za stranke" in (p.get("opomba") or "")
         bonus = 1.0 if elektricni and (p.get("mest_ev") or polnilnica) else 0.0
+        if stranke:
+            bonus -= KAZEN_STRANKE
         osnova = {"parkirisce_id": p["id"], "parkirisce": p["ime"], "tip": p["tip"], "vir": p["vir"], "lat": p["lat"], "lon": p["lon"],
                   "cena_eur": cena, "placljivih_ur": ure, "mest_ev": p.get("mest_ev") or 0,
                   "cena_znana": bool(p.get("cena_znana", 1)), "cena_na_uro": p["cena_na_uro"] or 0,
-                  "placljivost": p.get("placljivost"), "polnilnica": polnilnica}
+                  "placljivost": p.get("placljivost"), "polnilnica": polnilnica,
+                  "samo_stranke": stranke}
         d = razdalja_m((p["lat"], p["lon"]), cilj)
         if p["id"] in hoja_pot:
             hoja, hoja_m, hoja_vir = hoja_pot[p["id"]]["min"], hoja_pot[p["id"]]["m"], "OpenRouteService"

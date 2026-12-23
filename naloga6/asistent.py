@@ -53,7 +53,8 @@ natanko tako, kot je zapisan na seznamu, in ga ponovi v "cilj". "mbajk" je false
 
 SISTEM_RAZLOZI = """Si svetovalec za parkiranje v Mariboru in odgovarjaš v slovenščini. Izbereš od 1 do 3 možnosti
 IZKLJUČNO s podanega seznama (polje "parkirisce_id" mora biti natanko id s seznama) in na kratko utemeljiš izbiro.
-Ne izmišljaj parkirišč, cen ali časov; uporabljaj samo podane številke. Odgovori SAMO z JSON:
+Ne izmišljaj parkirišč, cen ali časov; uporabljaj samo podane številke. Možnost s "samo_za_stranke": true predlagaj le, če
+drugih ni, in to povej v opozorilu. Odgovori SAMO z JSON:
 {"povzetek": "1-2 stavka", "izbira": [{"parkirisce_id": "...", "nacin": "peš ali MBajk", "razlog": "..."}],
  "opozorilo": "neobvezno, npr. dež ali ocenjena cena, sicer null"}"""
 
@@ -70,7 +71,7 @@ def _za_model(m: Dict) -> Dict:
     """Za model samo dejstva, ki jih potrebuje (manj besedila, manj možnosti za napako)."""
     return {"parkirisce_id": m["parkirisce_id"], "ime": m["parkirisce"], "nacin": m["nacin"], "minut_do_cilja": m["minut"],
             "cena_eur": m["cena_eur"], "cena_znana": m["cena_znana"], "placljivih_ur": m["placljivih_ur"],
-            "mesta_ev": m["mest_ev"], "polnilnica_blizu": bool(m.get("polnilnica")), "koraki": m["koraki"]}
+            "mesta_ev": m["mest_ev"], "polnilnica_blizu": bool(m.get("polnilnica")), "samo_za_stranke": bool(m.get("samo_stranke")), "koraki": m["koraki"]}
 
 
 def razlozi(klic: llm.Klic, namen: Namen, moznosti: List[Dict], vreme: Optional[Dict], angleski: bool = False) -> Razlaga:

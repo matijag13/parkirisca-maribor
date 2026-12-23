@@ -513,7 +513,7 @@ def ustvari_app(baza: Baza, osvezevalnik: Osvezevalnik, geokodiraj=None, pes_pot
             "seja_id": seja_id, "parkirisce_id": p["id"], "parkirisce": p["ime"], "registrska": n.registrska,
             "zacetek": (n.zacetek or zdaj_fn()).replace(tzinfo=None).isoformat(timespec="minutes"),
             "cena_na_uro": p["cena_na_uro"], "placljivost": placljivost,
-            "lastnik": lastniki[0] if lastniki else None})
+            "cena_znana": bool(p["cena_znana"]), "lastnik": lastniki[0] if lastniki else None})
         return {"seja_id": seja_id, "dogodek": s["id"]}
 
     def _moja_seja(id: str, request: Request) -> dict:

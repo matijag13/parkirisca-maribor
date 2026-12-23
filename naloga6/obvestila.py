@@ -73,7 +73,11 @@ class Obvestila:
         minut = int(p["trajanje_min"])
         for fid, jezik in self.telefoni(seja[0]["lastnik"]):
             en = jezik == "en"
-            besedilo = f"{seja[0]['parkirisce']}: {minut // 60} h {minut % 60} min, " + (cena(p["cena_eur"]) if p["cena_eur"] else "free" if en else "brezplačno")
+            if not seja[0]["cena_znana"]:
+                cena_b = "price unknown" if en else "cena ni znana"
+            else:
+                cena_b = cena(p["cena_eur"]) if p["cena_eur"] else "free" if en else "brezplačno"
+            besedilo = f"{seja[0]['parkirisce']}: {minut // 60} h {minut % 60} min, " + cena_b
             try:
                 if self.poslji(fid, "Your parking has been calculated" if en else "Parkiranje je obračunano", besedilo, {"tip": "obracun", "seja_id": seja[0]["id"]}):
                     self.poslanih += 1

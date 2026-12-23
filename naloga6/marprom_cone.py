@@ -50,6 +50,9 @@ def razcleni_belo_cono(html: str) -> Dict[str, object]:
     placljivost = {"delavnik": {"od": int(delavnik.group(1)), "do": int(delavnik.group(2))} if delavnik else {"od": 8, "do": 20}}
     if sobota:
         placljivost["sobota"] = {"od": int(sobota.group(1)), "do": int(sobota.group(2))}
+    zacetne = re.search(r"Do\s+(\d+)\s+začetnih minut parkiranja v beli coni", tekst)
+    if zacetne:
+        placljivost["brezplacno_min"] = int(zacetne.group(1))
     return {"cone": cone, "placljivost": placljivost,
             "pobrezje": {"delavnik": {"od": int(pobrezje.group(1)), "do": int(pobrezje.group(2))}} if pobrezje else None}
 

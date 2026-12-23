@@ -58,7 +58,8 @@ class _PlaciloState extends State<Placilo> {
         );
     Widget vrstica(IconData i, String v) => Row(spacing: 12, children: [Icon(i), Expanded(child: Text(v))]);
 
-    if (x.cenaNaUro == 0) return okvir([vrstica(Icons.info_outline, tr('Za to mesto nimamo podatka o plačilu. Preveri oznake na kraju.', 'We have no payment data for this place. Check the signs there.'))]);
+    if (x.cenaNaUro == 0) return okvir([vrstica(Icons.info_outline, tr('Po podatkih OpenStreetMap je parkiranje brezplačno. Preveri oznake na kraju.', 'OpenStreetMap lists this place as free. Check the signs there.'))]);
+    if (!x.cenaZnana) return okvir([vrstica(Icons.help_outline, tr('Cene tega parkirišča ne poznamo, zato je ne računamo. Preveri oznake na kraju.', 'We don’t know the price here, so we don’t calculate it. Check the signs there.'))]);
     if (koda == null) return okvir([vrstica(Icons.payments_outlined, tr('Parkirnino plačaš na samem parkirišču.', 'You pay at the car park itself.'))]);
     if (s.placane.contains(x.id)) {
       return okvir([
@@ -69,12 +70,13 @@ class _PlaciloState extends State<Placilo> {
         ]),
       ]);
     }
-    if (x.placljivost != null && placljiveUre(zdaj, zdaj.add(const Duration(minutes: 1)), x.placljivost) == 0) {
+    if (!placljivoZdaj(zdaj, x.placljivost)) {
       final od = placljivoOd(zdaj, x.placljivost);
       return okvir([
         vrstica(Icons.money_off, od == null ? tr('Danes ni več treba plačati.', 'Nothing more to pay today.') : tr('Zdaj je brezplačno. Plačaš od ${ura(od)}.', 'Free right now. You pay from ${ura(od)}.')),
       ]);
     }
+    final brezplacnoDo = x.zacetek.add(Duration(minutes: brezplacnoMin(x.placljivost)));
     final sms = smsZaPlacilo(koda, x.registrska, _ur);
     final cena = placljiveUre(zdaj, zdaj.add(Duration(hours: _ur)), x.placljivost) * x.cenaNaUro;
     return okvir([
@@ -87,6 +89,8 @@ class _PlaciloState extends State<Placilo> {
         ),
         Text(koda, style: t.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
       ]),
+      if (zdaj.isBefore(brezplacnoDo))
+        vrstica(Icons.timer_outlined, tr('Do ${ura(brezplacnoDo)} je brezplačno. Če ostaneš dlje, plačaj prej.', 'Free until ${ura(brezplacnoDo)}. If you stay longer, pay before then.')),
       FilledButton.icon(onPressed: () => _easypark(koda), icon: const Icon(Icons.open_in_new), label: Text(tr('Odpri EasyPark', 'Open EasyPark'))),
       Row(children: [
         Expanded(child: Text(tr('Ali s sporočilom SMS', 'Or by SMS'), style: t.textTheme.titleSmall)),

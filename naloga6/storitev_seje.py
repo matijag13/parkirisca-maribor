@@ -94,10 +94,10 @@ class StoritevSej:
             aktivna = self.baza.vrstice("SELECT parkirisce FROM seja WHERE registrska=? AND stanje='aktivna'", (registrska,))
             if aktivna:
                 return [self._obvestilo("seja.zavrnjena", {"seja_id": id_, "razlog": "vozilo s to registrsko že parkira"}, sid)]
-            self.baza.izvedi("INSERT INTO seja (id, parkirisce_id, parkirisce, registrska, zacetek, stanje, cena_na_uro, placljivost, posodobljeno, lastnik) "
-                             "VALUES (?,?,?,?,?, 'aktivna', ?,?,?,?)",
+            self.baza.izvedi("INSERT INTO seja (id, parkirisce_id, parkirisce, registrska, zacetek, stanje, cena_na_uro, placljivost, posodobljeno, lastnik, cena_znana) "
+                             "VALUES (?,?,?,?,?, 'aktivna', ?,?,?,?,?)",
                              (id_, p["parkirisce_id"], p["parkirisce"], registrska, zacetek, float(p.get("cena_na_uro") or 0),
-                              p.get("placljivost"), zdaj(), p.get("lastnik")))
+                              p.get("placljivost"), zdaj(), p.get("lastnik"), int(p.get("cena_znana", True))))
             return [self._obvestilo("seja", self._za_vse(id_), sid), self._obvestilo("zasedenost", self.zasedenost(), sid)]
 
         if tip == "seja.konec":

@@ -204,7 +204,7 @@ function narisiMoznosti(moznosti, ol, poudari = new Set()) {
   ol.replaceChildren(...moznosti.map((m, i) => {
     const li = document.createElement("li");
     const hoja = m.hoja_vir === "OpenRouteService" ? '<span class="znacka">pot ORS</span>' : '<span class="znacka">hoja ocenjena</span>';
-    li.innerHTML = `<div class="glava"><span>${i + 1}. ${esc(m.parkirisce)} ${m.nacin === "MBajk" ? '<span class="znacka">+ MBajk</span>' : ""}${poudari.has(m.parkirisce_id) ? ' <span class="znacka izbor">priporoča pomočnik</span>' : ""}</span><span>${m.cena_znana ? "" : "≈ "}${eur(m.cena_eur)}</span></div><div class="meta">${m.minut} min do cilja · ${m.placljivih_ur} plačljivih ur${m.mest_ev ? ` · ${m.mest_ev} EV` : ""} · ocena ${m.ocena.toFixed(2)} ${hoja}${m.cena_znana ? "" : " · cena ni znana, ocenjena po ceniku Marproma"}</div><ul>${m.koraki.map((k) => `<li>${esc(k)}</li>`).join("")}</ul>`;
+    li.innerHTML = `<div class="glava"><span>${i + 1}. ${esc(m.parkirisce)} ${m.nacin === "MBajk" ? '<span class="znacka">+ MBajk</span>' : ""}${m.samo_stranke ? ' <span class="znacka">samo za stranke</span>' : ""}${poudari.has(m.parkirisce_id) ? ' <span class="znacka izbor">priporoča pomočnik</span>' : ""}</span><span>${m.cena_znana ? "" : "≈ "}${eur(m.cena_eur)}</span></div><div class="meta">${m.minut} min do cilja · ${m.placljivih_ur} plačljivih ur${m.mest_ev ? ` · ${m.mest_ev} EV` : ""} · ocena ${m.ocena.toFixed(2)} ${hoja}${m.cena_znana ? "" : " · cena ni znana, ocenjena po ceniku Marproma"}</div><ul>${m.koraki.map((k) => `<li>${esc(k)}</li>`).join("")}</ul>`;
     const b = document.createElement("button");
     b.className = "mali drugotni"; b.textContent = "Parkiram tukaj";
     b.onclick = (e) => { e.stopPropagation(); izberiZaParkiranje(m.parkirisce_id); };
@@ -310,7 +310,7 @@ async function naloziSeje() {
   stanje.zasedenost = Object.fromEntries(z.parkirisca.map((x) => [x.parkirisce_id, x.n]));
   const vrstica = (s, gumbi) => {
     const li = document.createElement("li");
-    const cena = s.stanje === "obracunana" ? `<b>${eur(s.cena_eur)}</b> · ${Math.floor(s.trajanje_min / 60)} h ${s.trajanje_min % 60} min · obračunal ${esc(s.obracunal)}` : s.stanje === "zakljucena" ? "čaka na obračun ..." : `od ${esc(s.zacetek.replace("T", " "))}`;
+    const cena = s.stanje === "obracunana" ? `<b>${s.cena_znana === 0 ? "cena ni znana, ocena " : ""}${eur(s.cena_eur)}</b> · ${Math.floor(s.trajanje_min / 60)} h ${s.trajanje_min % 60} min · obračunal ${esc(s.obracunal)}` : s.stanje === "zakljucena" ? "čaka na obračun ..." : `od ${esc(s.zacetek.replace("T", " "))}`;
     li.innerHTML = `<div><div>${esc(s.registrska)} · ${esc(s.parkirisce)}</div><div class="meta">${cena}</div></div><div class="gumbi"></div>`;
     gumbi(li.querySelector(".gumbi"));
     return li;
